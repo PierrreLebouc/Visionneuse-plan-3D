@@ -34,8 +34,9 @@ export function unpackProject(bytes: Uint8Array): { project: Project; files: Map
       altitudeMeters: num(l.altitudeMeters), unitToMeters: unit && unit > 0 ? unit : null,
       rotationRadians: num(l.rotationRadians) ?? 0, visible: l.visible !== false,
       opacity: Math.min(1, Math.max(0.05, num(l.opacity) ?? 0.8)), renderMode: l.renderMode === "wire" ? "wire" : "plate",
+      layerOverrides: Object.fromEntries(Object.entries(l.layerOverrides ?? {}).filter((e): e is [string, boolean] => typeof e[1] === "boolean")),
       error: data ? (typeof l.error === "string" ? l.error : null) : "Le plan d'origine manque dans le projet.",
     };
   });
-  return { project: { projectId: newId(), name: String(raw.name ?? "Projet importé"), levels, updatedAt: Date.now(), dwgColors: raw.dwgColors === true }, files };
+  return { project: { projectId: newId(), name: String(raw.name ?? "Projet importé"), levels, updatedAt: Date.now(), dwgColors: raw.dwgColors === true, useLayers: raw.useLayers !== false, layerColors: raw.layerColors === true }, files };
 }

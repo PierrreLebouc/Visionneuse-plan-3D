@@ -2,6 +2,7 @@ import { LibreDwg } from "@mlightcad/libredwg-web";
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { flatten } from "../src/cad/flatten";
+import { visibleGroups } from "../src/core/layers";
 import { INK } from "../src/core/types";
 import type { Drawing, Entity } from "../src/cad/model";
 import { readPlan } from "../src/cad/read";
@@ -11,8 +12,12 @@ let lib: LibreDwg;
 beforeAll(async () => { lib = await LibreDwg.create("node_modules/@mlightcad/libredwg-web/wasm"); });
 const read = (f: string) => readPlan(lib, new Uint8Array(readFileSync(f)));
 
-/** Segments en coordonnées du dessin, arrondis. */
-const segs = (g: ReturnType<typeof flatten>) => Array.from({ length: g.lines.length / 4 }, (_, i) =>
+/** Segments en coordonnées du dessin, arrondis, limités à ceux que montrent les calques. */
+const segs = (g: ReturnType<typeof flatten>, overrides = {}, respect = true) => {
+  const shown = visibleGroups(g, overrides, respect);
+  return allSegs(g).filter((_, i) => !shown || shown[g.lineGroups[i]]);
+};
+const allSegs = (g: ReturnType<typeof flatten>) => Array.from({ length: g.lines.length / 4 }, (_, i) =>
   [...g.lines.subarray(i * 4, i * 4 + 4)].map((v, k) => Math.round((v + (k % 2 ? g.origin.y : g.origin.x)) * 100) / 100 + 0));
 const drawing = (entities: Entity[], blocks: Drawing["blocks"] = new Map()): Drawing => ({ insunits: 4, entities, blocks, layers: new Map() });
 const L = (x1: number, y1: number, x2: number, y2: number, layer = "0"): Entity => ({ type: "LINE", layer, startPoint: { x: x1, y: y1 }, endPoint: { x: x2, y: y2 } });
@@ -84,6 +89,22 @@ describe("aplatissement", () => {
     expect(segs(flatten(d))).toEqual([[0, 0, 1, 0], [7, 7, 8, 8]]);
     d.layers.set("X", { off: false, frozen: true });
     expect(segs(flatten(d))).toEqual([[0, 0, 1, 0]]);
+  });
+  it("affiche ou masque les calques à la demande", () => {
+    const d = drawing([L(0, 0, 1, 0, "MURS"), L(0, 5, 1, 5, "COTES"), { type: "INSERT", name: "B", layer: "MOBILIER", insertionPoint: { x: 0, y: 0 } }],
+      new Map([["B", { basePoint: { x: 0, y: 0 }, xref: false, entities: [L(7, 7, 8, 8, "DETAIL")] }]]));
+    d.layers.set("COTES", { off: true, frozen: false, color: 0xff0000 });
+    const g = flatten(d), murs = [0, 0, 1, 0], cotes = [0, 5, 1, 5], detail = [7, 7, 8, 8];
+    expect(g.layers.find((l) => l.name === "COTES")).toEqual({ name: "COTES", color: 0xff0000, state: "off" });
+    expect(segs(g)).toEqual([murs, detail]);
+    expect(segs(g, { COTES: true, MURS: false })).toEqual([cotes, detail]);
+    expect(segs(g, { MOBILIER: false })).toEqual([murs]); // masque aussi le contenu des blocs
+    expect(segs(g, { MURS: false }, false)).toEqual([murs, cotes, detail]); // option désactivée
+    expect(segs(g, { constructor: false })).toEqual([murs, detail]);
+  });
+  it("ignore les calques éteints pour la taille de la feuille", () => {
+    const d = drawing([L(0, 0, 10, 10), L(0, 0, 500, 500, "X")]); d.layers.set("X", { off: true, frozen: false });
+    expect(flatten(d).bounds).toEqual({ minX: 0, minY: 0, maxX: 10, maxY: 10 });
   });
   it("survit à un bloc récursif et signale XREF et blocs absents", () => {
     const self: Entity = { type: "INSERT", name: "R", insertionPoint: { x: 1, y: 0 } };

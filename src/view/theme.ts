@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { INK } from "../core/types";
+import { INK, type PlanGeometry } from "../core/types";
 
 /** Couleurs par sommet. Noir et blanc purs suivent l'encre du thème, sinon ils disparaîtraient sur le fond. */
 export function colorAttribute(colors: Uint32Array, ink: THREE.Color): THREE.BufferAttribute {
@@ -11,6 +11,22 @@ export function colorAttribute(colors: Uint32Array, ink: THREE.Color): THREE.Buf
     out.set(v, i * 6); out.set(v, i * 6 + 3);
   }
   return new THREE.BufferAttribute(out, 3, true);
+}
+
+/** Sommets des segments visibles ; null si tout l'est. Évite de recopier la géométrie quand un calque change. */
+export function visibleIndex(groups: Uint32Array, shown: boolean[] | null): THREE.BufferAttribute | null {
+  if (!shown) return null;
+  let n = 0; for (let i = 0; i < groups.length; i++) if (shown[groups[i]]) n++;
+  const out = new Uint32Array(n * 2);
+  for (let i = 0, j = 0; i < groups.length; i++) if (shown[groups[i]]) { out[j++] = i * 2; out[j++] = i * 2 + 1; }
+  return new THREE.BufferAttribute(out, 1);
+}
+
+/** Couleurs des objets, ou de leur calque si `byLayer`. */
+export function segmentColors(g: PlanGeometry, kind: "line" | "text", byLayer: boolean): Uint32Array {
+  if (!byLayer) return kind === "line" ? g.lineColors : g.textColors;
+  const color = g.groups.map((x) => g.layers[x.layer].color);
+  return (kind === "line" ? g.lineGroups : g.textGroups).map((i) => color[i]);
 }
 
 export const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();

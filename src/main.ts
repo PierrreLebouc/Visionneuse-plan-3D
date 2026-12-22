@@ -1,12 +1,14 @@
 import "@fontsource-variable/geist";
 import "./style.css";
 import { listProjects } from "./core/db";
+import { respectLayers } from "./core/layers";
 import { configuredLevels, pendingLevels } from "./core/levels";
 import { PROJECT_EXT } from "./core/projectFile";
 import { remember, store } from "./core/store";
 import { openExample } from "./exemple";
 import { ask, h, icon, pickFiles, sheet, toast } from "./ui/dom";
 import { configurePending } from "./ui/editor";
+import { layersPanel, onLayersToggle, openLayers, renderLayers } from "./ui/layers";
 import { PLAN_TYPES, openRow, renderPanel } from "./ui/panel";
 import { isDark } from "./view/theme";
 import { View3D } from "./view/view3d";
@@ -30,12 +32,16 @@ document.getElementById("app")!.append(
       h("button", { class: "btn soft", onclick: () => void importPlans() }, "Importer"),
       DEMO ? null : h("button", { class: "btn soft", onclick: () => void exportProject() }, "Enregistrer"), themeBtn)),
   h("aside", { class: "panel" }, h("h2", {}, "Étages", count), list, configure),
-  tools,
+  layersPanel, tools,
   h("div", { id: "toast", class: "toast", role: "status" }));
 
 const view = new View3D(stage, (id) => { root.classList.remove("nopanel"); layout(); openRow(id); });
 let current = "";
-const layout = () => view.setInset(innerWidth > 760 && !root.classList.contains("nopanel") && !root.classList.contains("blank") ? 332 : 0);
+const layout = () => {
+  const wide = innerWidth > 760;
+  view.setInsets(wide && !root.classList.contains("nopanel") && !root.classList.contains("blank") ? 332 : 0, wide && !layersPanel.hidden ? 332 : 0);
+};
+onLayersToggle(() => { layout(); render(); });
 addEventListener("resize", layout);
 
 function render() {
@@ -50,8 +56,8 @@ function render() {
   themeBtn.replaceChildren(icon(isDark() ? "sun" : "moon"));
   root.classList.toggle("blank", !levels.length);
   layout();
-  renderPanel(list); renderEmpty(levels.length, done, waiting); renderTools(done);
-  view.dwgColors = !!project.dwgColors;
+  renderPanel(list); renderLayers(); renderEmpty(levels.length, done, waiting); renderTools(done);
+  view.dwgColors = !!project.dwgColors; view.layerColors = !!project.layerColors; view.useLayers = respectLayers(project);
   view.sync(levels, geometry);
 }
 
@@ -82,7 +88,8 @@ function renderTools(done: number) {
   tools.replaceChildren(
     b("Plateaux", mode("plate"), plate), b("Filaire", mode("wire"), !plate), h("hr"),
     b("Textes", () => { view.showTexts = !view.showTexts; render(); }, view.showTexts),
-    b("Couleurs", () => { store.project.dwgColors = !store.project.dwgColors; void store.commit(); }, !!store.project.dwgColors), h("hr"),
+    b("Couleurs", () => { store.project.dwgColors = !store.project.dwgColors; void store.commit(); }, !!store.project.dwgColors),
+    b("Calques", () => openLayers(), !layersPanel.hidden), h("hr"),
     b("3D", () => view.fit("iso")), b("Dessus", () => view.fit("top")), b("Face", () => view.fit("front")), h("hr"),
     h("label", { class: "range", title: "Écarte les étages à l'écran. ×1 = altitudes réelles." }, "Écart", stretch, factor));
 }

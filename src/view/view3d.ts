@@ -2,14 +2,15 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
 import { toScene } from "../core/geometry";
+import { visibleGroups } from "../core/layers";
 import { formatAltitude, statusOf } from "../core/levels";
 import type { Level, PlanGeometry } from "../core/types";
-import { colorAttribute, css } from "./theme";
+import { colorAttribute, css, segmentColors, visibleIndex } from "./theme";
 
 interface Sheet {
   geometry: PlanGeometry; group: THREE.Group; label: CSS2DObject;
   line: THREE.LineBasicMaterial; edge: THREE.LineBasicMaterial; plate: THREE.MeshBasicMaterial;
-  plateMesh: THREE.Mesh; edgeMesh: THREE.LineLoop; texts: THREE.LineSegments; lines: THREE.LineSegments; tint: string;
+  plateMesh: THREE.Mesh; edgeMesh: THREE.LineLoop; texts: THREE.LineSegments; lines: THREE.LineSegments; tint: string; mask: string;
 }
 
 /** Pile de feuilles. Z est vertical, 1 unité = 1 mètre. */
@@ -28,8 +29,11 @@ export class View3D {
   stretch = 1;
   showTexts = true;
   dwgColors = false;
-  /** Largeur masquée à gauche par le panneau : la scène est centrée dans l'espace restant. */
-  private inset = 0;
+  layerColors = false;
+  useLayers = true;
+  /** Largeurs masquées par les panneaux : la scène est centrée dans l'espace restant. */
+  private left = 0;
+  private right = 0;
 
   constructor(private host: HTMLElement, onPick: (id: string) => void) {
     this.camera.up.set(0, 0, 1);
@@ -62,7 +66,7 @@ export class View3D {
       s.group.scale.setScalar(l.unitToMeters!);
       s.group.visible = l.visible; s.label.visible = l.visible;
       s.texts.visible = this.showTexts;
-      this.tint(s, ink); s.edge.color = ink; s.plate.color = paper;
+      this.tint(s, ink); this.filter(s, l); s.edge.color = ink; s.plate.color = paper;
       s.line.opacity = l.opacity; s.edge.opacity = l.opacity * 0.3; s.plate.opacity = l.opacity * 0.7;
       s.plateMesh.visible = s.edgeMesh.visible = l.renderMode === "plate";
       const el = s.label.element as HTMLElement;
@@ -77,14 +81,22 @@ export class View3D {
 
   /** Applique les couleurs du dessin ou le monochrome ; ne reconstruit rien si rien n'a changé. */
   private tint(s: Sheet, ink: THREE.Color) {
-    const key = this.dwgColors ? ink.getHexString() : "mono";
+    const key = this.dwgColors ? ink.getHexString() + this.layerColors : "mono";
     if (key !== s.tint) {
       s.tint = key;
-      for (const [o, c] of [[s.lines, s.geometry.lineColors], [s.texts, s.geometry.textColors]] as const)
-        if (this.dwgColors) o.geometry.setAttribute("color", colorAttribute(c, ink)); else o.geometry.deleteAttribute("color");
+      for (const [o, c] of [[s.lines, "line"], [s.texts, "text"]] as const)
+        if (this.dwgColors) o.geometry.setAttribute("color", colorAttribute(segmentColors(s.geometry, c, this.layerColors), ink)); else o.geometry.deleteAttribute("color");
       s.line.vertexColors = this.dwgColors; s.line.needsUpdate = true;
     }
     if (this.dwgColors) s.line.color.set(0xffffff); else s.line.color.copy(ink);
+  }
+
+  private filter(s: Sheet, l: Level) {
+    const shown = visibleGroups(s.geometry, l.layerOverrides, this.useLayers), key = shown ? shown.map(Number).join("") : "";
+    if (key === s.mask) return;
+    s.mask = key;
+    s.lines.geometry.setIndex(visibleIndex(s.geometry.lineGroups, shown));
+    s.texts.geometry.setIndex(visibleIndex(s.geometry.textGroups, shown));
   }
 
   private build(id: string, g: PlanGeometry): Sheet {
@@ -108,7 +120,7 @@ export class View3D {
     const label = new CSS2DObject(el); label.position.set(x1, y0, 0); label.center.set(0, 0.5);
     const group = new THREE.Group(); group.add(plateMesh, edgeMesh, lines, texts, label);
     this.scene.add(group);
-    return { geometry: g, group, label, line, edge, plate, plateMesh, edgeMesh, lines, texts, tint: "mono" };
+    return { geometry: g, group, label, line, edge, plate, plateMesh, edgeMesh, lines, texts, tint: "mono", mask: "" };
   }
 
   private drop(id: string, s: Sheet) {
@@ -143,7 +155,7 @@ export class View3D {
     const box = this.box(); if (box.isEmpty()) return;
     this.framed = true;
     const sphere = box.getBoundingSphere(new THREE.Sphere()), r = Math.max(sphere.radius, 0.5);
-    const half = THREE.MathUtils.degToRad(this.camera.fov / 2), aspect = this.camera.aspect * (1 - this.inset / Math.max(1, this.host.clientWidth));
+    const half = THREE.MathUtils.degToRad(this.camera.fov / 2), aspect = this.camera.aspect * (1 - (this.left + this.right) / Math.max(1, this.host.clientWidth));
     const d = r / Math.sin(Math.min(half, Math.atan(Math.tan(half) * aspect)));
     // Vue de dessus : léger décalage pour ne pas aligner la caméra sur l'axe vertical.
     const dir = { iso: [-0.55, -1, 0.62], top: [0, -0.0001, 1], front: [0, -1, 0.02] }[view];
@@ -157,12 +169,12 @@ export class View3D {
   /** Oublie le cadrage (changement de projet). */
   reset() { this.framed = false; }
 
-  setInset(px: number) { if (px !== this.inset) { this.inset = px; this.resize(); } }
+  setInsets(left: number, right: number) { if (left !== this.left || right !== this.right) { this.left = left; this.right = right; this.resize(); } }
 
   private resize() {
     const { clientWidth: w, clientHeight: h } = this.host; if (!w || !h) return;
     this.camera.aspect = w / h;
-    this.camera.setViewOffset(w, h, -this.inset / 2, 0, w, h);
+    this.camera.setViewOffset(w, h, (this.right - this.left) / 2, 0, w, h);
     this.renderer.setSize(w, h); this.labels.setSize(w, h); this.render();
   }
 

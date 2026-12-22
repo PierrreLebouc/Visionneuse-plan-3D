@@ -12,6 +12,13 @@ export interface PlanGeometry {
   /** Une couleur 0xRRGGBB par segment ; INK = « couleur 7 », noire ou blanche selon le fond. */
   lineColors: Uint32Array;
   textColors: Uint32Array;
+  /** Groupe de chaque segment (indice dans `groups`). */
+  lineGroups: Uint32Array;
+  textGroups: Uint32Array;
+  /** Calque d'un trait, et calques des blocs qui le contiennent. Indices dans `layers`. */
+  groups: { layer: number; parents: number[] }[];
+  /** Calques utilisés, avec leur état d'origine. */
+  layers: { name: string; color: number; state: "on" | "off" | "frozen" }[];
   /** Emprise utile, en coordonnées du dessin (objets isolés très lointains exclus). */
   bounds: Bounds;
   /** Facteur lu dans le fichier ; null si le fichier ne déclare pas d'unité exploitable. */
@@ -35,8 +42,14 @@ export interface Level {
   visible: boolean;
   opacity: number;
   renderMode: RenderMode;
+  /** Calques forcés visibles ou masqués ; les autres suivent le DWG. */
+  layerOverrides?: Record<string, boolean>;
   /** Message lisible si le fichier n'a pas pu être lu. */
   error: string | null;
 }
 
-export interface Project { projectId: string; name: string; levels: Level[]; updatedAt: number; /** Affiche les couleurs du dessin au lieu du monochrome. */ dwgColors?: boolean }
+export interface Project { projectId: string; name: string; levels: Level[]; updatedAt: number; /** Affiche les couleurs du dessin au lieu du monochrome. */ dwgColors?: boolean;
+  /** Tient compte de la visibilité des calques (par défaut) ; sinon tout est affiché. */
+  useLayers?: boolean;
+  /** Donne à chaque objet la couleur de son calque, même s'il a une couleur propre. */
+  layerColors?: boolean }

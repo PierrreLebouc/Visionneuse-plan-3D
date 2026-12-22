@@ -4,6 +4,7 @@ import { store } from "../core/store";
 import type { Level } from "../core/types";
 import { ask, h, icon, pickFiles, toast } from "./dom";
 import { editLevel } from "./editor";
+import { openLayers } from "./layers";
 
 export const PLAN_TYPES = ".dwg,.dxf";
 const LABEL = { configured: "Configuré", pending: "À configurer", error: "Erreur" };
@@ -34,6 +35,7 @@ function row(l: Level): HTMLElement {
       st === "configured" ? h("label", { class: "range" }, "Opacité", slider(l)) : null,
       h("div", { class: "btns" },
         ready && st !== "error" ? h("button", { class: "btn sm dark", onclick: () => editLevel(l.id) }, st === "configured" ? "Modifier" : "Configurer") : null,
+        ready ? h("button", { class: "btn sm", onclick: () => openLayers(l.id) }, "Calques") : null,
         h("button", { class: "btn sm", onclick: () => void replace(l) }, "Remplacer"),
         h("button", { class: "btn sm danger", onclick: () => void remove(l) }, "Supprimer"))) : null);
 }

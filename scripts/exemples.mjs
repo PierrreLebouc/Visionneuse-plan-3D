@@ -14,10 +14,12 @@ function plan(ox, oy, title, draw) {
   room(12000, 6000, 3000, 6000);
   for (let i = 0; i < 14; i++) line(12200, 7000 + i * 300, 14800, 7000 + i * 300);
   line(13500, 7000, 13500, 10900);
+  for (let x = 0; x <= 30000; x += 5000) out.push(0, "LINE", 8, "TRAME", 10, x + ox, 20, oy, 11, x + ox, 21, 18000 + oy);
   draw({ line, rect, room, text, door, col });
   text(0, -1500, title, 600);
-  return [0, "SECTION", 2, "HEADER", 9, "$ACADVER", 1, "AC1009", 9, "$INSUNITS", 70, 4, 0, "ENDSEC", 0, "SECTION", 2, "TABLES", 0, "TABLE", 2, "LAYER", 70, 4,
-    ...[["MURS", 7], ["PORTES", 3], ["POTEAUX", 1], ["TEXTES", 2]].flatMap(([n, c]) => [0, "LAYER", 2, n, 70, 0, 62, c, 6, "CONTINUOUS"]), 0, "ENDTAB",
+  return [0, "SECTION", 2, "HEADER", 9, "$ACADVER", 1, "AC1009", 9, "$INSUNITS", 70, 4, 0, "ENDSEC", 0, "SECTION", 2, "TABLES", 0, "TABLE", 2, "LAYER", 70, 5,
+    // Couleur négative = calque éteint dans le fichier
+    ...[["MURS", 7], ["PORTES", 3], ["POTEAUX", 1], ["TEXTES", 2], ["TRAME", -5]].flatMap(([n, c]) => [0, "LAYER", 2, n, 70, 0, 62, c, 6, "CONTINUOUS"]), 0, "ENDTAB",
     0, "ENDSEC", 0, "SECTION", 2, "ENTITIES", ...out, 0, "ENDSEC", 0, "EOF", ""].join("\n");
 }
 

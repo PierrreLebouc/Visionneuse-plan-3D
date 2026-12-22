@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { PlanGeometry, Pt } from "../core/types";
-import { colorAttribute, css } from "./theme";
+import { colorAttribute, css, segmentColors, visibleIndex } from "./theme";
 
 const SNAP_PX = 12;
 
@@ -17,16 +17,18 @@ export class View2D {
   private moved = 0; private queued = false; private fitted = false;
   private observer: ResizeObserver;
 
-  constructor(private host: HTMLElement, private g: PlanGeometry, private point: Pt | null, private onPoint: (p: Pt) => void, dwgColors = false) {
+  constructor(private host: HTMLElement, private g: PlanGeometry, private point: Pt | null, private onPoint: (p: Pt) => void, private style: { dwgColors: boolean; layerColors: boolean; shown: boolean[] | null }) {
+    const { dwgColors, layerColors, shown } = style;
     const ink = new THREE.Color(css("--text"));
     this.material.vertexColors = dwgColors; if (!dwgColors) this.material.color.copy(ink);
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     host.replaceChildren(this.renderer.domElement, this.snap, this.marker);
-    for (const [a, colors] of [[g.lines, g.lineColors], [g.texts, g.textColors]] as const) {
+    for (const [a, kind] of [[g.lines, "line"], [g.texts, "text"]] as const) {
       const p = new Float32Array((a.length / 2) * 3);
       for (let i = 0, j = 0; i < a.length; i += 2, j += 3) { p[j] = a[i]; p[j + 1] = a[i + 1]; }
       const mesh = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(p, 3)), this.material);
-      if (dwgColors) mesh.geometry.setAttribute("color", colorAttribute(colors, ink));
+      if (dwgColors) mesh.geometry.setAttribute("color", colorAttribute(segmentColors(g, kind, layerColors), ink));
+      mesh.geometry.setIndex(visibleIndex(kind === "line" ? g.lineGroups : g.textGroups, shown));
       mesh.frustumCulled = false; this.scene.add(mesh);
     }
     const c = this.renderer.domElement;
@@ -84,8 +86,8 @@ export class View2D {
 
   /** Extrémité de trait la plus proche du curseur : garantit le même angle, exactement, d'un étage à l'autre. */
   private nearest(p: Pt): Pt | null {
-    const c = this.toLocal(p), a = this.g.lines; let best = (SNAP_PX / this.scale) ** 2, at = -1;
-    for (let i = 0; i < a.length; i += 2) { const dx = a[i] - c.x, dy = a[i + 1] - c.y, d = dx * dx + dy * dy; if (d < best) { best = d; at = i; } }
+    const c = this.toLocal(p), a = this.g.lines, { shown } = this.style, groups = this.g.lineGroups; let best = (SNAP_PX / this.scale) ** 2, at = -1;
+    for (let i = 0; i < a.length; i += 2) { const dx = a[i] - c.x, dy = a[i + 1] - c.y, d = dx * dx + dy * dy; if (d < best && (!shown || shown[groups[i >> 2]])) { best = d; at = i; } }
     return at < 0 ? null : { x: a[at], y: a[at + 1] };
   }
 

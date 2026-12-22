@@ -8,7 +8,7 @@ let lib: Promise<LibreDwg | null> | null = null;
 self.onmessage = async (ev: MessageEvent<Uint8Array>) => {
   try {
     const geometry = readPlan(await (lib ??= LibreDwg.create(dir).catch(() => null)), ev.data);
-    self.postMessage({ geometry }, { transfer: [geometry.lines.buffer, geometry.texts.buffer, geometry.lineColors.buffer, geometry.textColors.buffer] });
+    self.postMessage({ geometry }, { transfer: [geometry.lines.buffer, geometry.texts.buffer, geometry.lineColors.buffer, geometry.textColors.buffer, geometry.lineGroups.buffer, geometry.textGroups.buffer] });
   } catch (e) {
     self.postMessage({ error: e instanceof Error ? e.message : String(e), fatal: e instanceof WebAssembly.RuntimeError });
   }

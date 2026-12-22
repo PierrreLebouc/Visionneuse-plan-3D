@@ -87,7 +87,17 @@ try {
   await page.getByRole("button", { name: /en attente \(1\)/ }).waitFor(); ok("DWG 2018 natif lu dans le navigateur");
 
   await page.getByRole("button", { name: "Couleurs" }).click(); assert.equal((await project()).dwgColors, true); await page.waitForTimeout(300); await shot("12-couleurs");
-  await page.waitForTimeout(2700); await page.getByRole("button", { name: "Face" }).click(); await page.waitForTimeout(300); await shot("9-face");
+  await page.locator(".tools").getByRole("button", { name: "Calques" }).click();
+  const layer = (n) => page.locator(`[data-layer="${n}"]`), pixels = () => page.screenshot({ clip: { x: 340, y: 90, width: 680, height: 600 } }) /* hors panneaux et messages */;
+  assert.equal(await layer("TRAME").getAttribute("aria-pressed"), "false"); const a0 = await pixels();
+  await layer("TRAME").click(); await layer("TEXTES").click(); await page.waitForTimeout(300); const a1 = await pixels(); assert.ok(!a0.equals(a1));
+  assert.deepEqual((await lvl("RDC")).layerOverrides, { TRAME: true, TEXTES: false }); await shot("13-calques");
+  await page.getByLabel("Étages concernés").selectOption({ label: "RDC" }); await layer("TEXTES").click(); await page.getByLabel("Étages concernés").selectOption({ label: "Tous les étages" });
+  assert.equal(await layer("TEXTES").getAttribute("aria-pressed"), "mixed"); assert.equal((await lvl("R+2")).layerOverrides.TEXTES, false);
+  await page.getByLabel("Respecter les calques").uncheck(); await page.getByText("Tous les calques sont affichés").waitFor(); await page.getByLabel("Respecter les calques").check();
+  await page.getByRole("button", { name: "Comme le DWG" }).click(); assert.deepEqual((await lvl("RDC")).layerOverrides, {}); await page.waitForTimeout(300); assert.ok(a0.equals(await pixels()));
+  await page.getByRole("button", { name: "Fermer les calques" }).click(); ok("calques : état du DWG, choix global ou par étage, option désactivable, retour à l'origine");
+  await page.waitForTimeout(1500); await page.getByRole("button", { name: "Face" }).click(); await page.waitForTimeout(300); await shot("9-face");
   await page.getByRole("button", { name: "3D", exact: true }).click(); await page.getByLabel("Écartement visuel").fill("2.5"); await page.getByRole("button", { name: "3D", exact: true }).click();
   await page.getByLabel("Changer de thème").click(); await page.waitForTimeout(300); await shot("10-clair");
   await page.setViewportSize({ width: 390, height: 800 }); await page.waitForTimeout(400); await shot("11-mobile");

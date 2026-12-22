@@ -40,6 +40,18 @@ class Store {
     this.commit();
   }
 
+  /** Affiche ou masque des calques sur plusieurs étages ; `null` revient à l'état du DWG. */
+  setLayers(ids: string[], names: string[], visible: boolean | null) {
+    for (const id of ids) {
+      const l = this.level(id); if (!l) continue;
+      const present = new Set(this.geometry.get(id)?.layers.map((x) => x.name));
+      const o = new Map(Object.entries(l.layerOverrides ?? {}));
+      for (const n of names) if (visible === null) o.delete(n); else if (present.has(n)) o.set(n, visible);
+      l.layerOverrides = Object.fromEntries(o);
+    }
+    void this.commit();
+  }
+
   async start() {
     const all = await db.listProjects();
     const p = all.find((x) => x.projectId === recall(LAST)) ?? all[0];
