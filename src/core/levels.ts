@@ -12,7 +12,7 @@ export function createLevel(sourceFile: string): Level {
   return {
     id: newId(), name: stripExt(sourceFile), sourceFile,
     referencePoint: null, altitudeMeters: null, unitToMeters: null, rotationRadians: 0,
-    visible: true, opacity: 0.8, renderMode: "plate", layerOverrides: {}, missingXrefs: [], error: null,
+    visible: true, opacity: 1, renderMode: "wire", layerOverrides: {}, missingXrefs: [], error: null,
   };
 }
 

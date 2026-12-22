@@ -206,7 +206,8 @@ class Store {
   /** Importe des étages. `shared` : nouveaux fichiers qui servent aussi de XREF à un autre plan. */
   async importFiles(files: File[]) {
     const p = this.project, before = p.levels.filter((l) => l.missingXrefs?.length);
-    const added = files.map((f) => ({ f, l: Object.assign(createLevel(f.name), { sourceFile: pathOf(f) }) })), uses = new Map<string, XrefUse[]>();
+    const renderMode = p.levels[0]?.renderMode ?? "wire"; // un ajout suit l'affichage déjà choisi
+    const added = files.map((f) => ({ f, l: Object.assign(createLevel(f.name), { sourceFile: pathOf(f), renderMode }) })), uses = new Map<string, XrefUse[]>();
     for (const { l } of added) { p.levels.push(l); this.loading.add(l.id); }
     this.emit();
     void navigator.storage?.persist?.();

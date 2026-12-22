@@ -1,7 +1,7 @@
-import { layerVisible, respectLayers } from "../core/layers";
+import { hiddenWords, isFiltered, layerFilters, layerVisible, plain, respectLayers, useColors } from "../core/layers";
 import { sortLevels } from "../core/levels";
 import { store } from "../core/store";
-import { INK } from "../core/types";
+import { INK, type LayerFilter } from "../core/types";
 import { h, icon } from "./dom";
 
 const ALL = "";
@@ -18,11 +18,28 @@ const colors = toggle("Couleurs du dessin", (v) => { store.project.dwgColors = v
 const byLayer = toggle("Toujours la couleur du calque", (v) => { store.project.layerColors = v; });
 
 const select = h("select", { "aria-label": "Étages concernés", onchange: () => { scope = select.value; renderLayers(); } });
-const search = h("input", { type: "search", placeholder: "Filtrer les calques", "aria-label": "Filtrer les calques", oninput: () => renderLayers() });
+const search = h("input", { type: "search", placeholder: "Rechercher un calque", "aria-label": "Rechercher un calque", oninput: () => renderLayers() });
 const list = h("div", { class: "levels" }), count = h("small", {});
 const bulk = (label: string, visible: boolean | null) =>
   h("button", { class: "btn sm", onclick: () => store.setLayers(targets().map((l) => l.id), rows().map((r) => r.name), visible) }, label);
-const filters = h("div", { class: "filters" }, select, search, h("div", { class: "btns" }, bulk("Tout afficher", true), bulk("Tout masquer", false), bulk("Comme le DWG", null)));
+
+// Filtres par nom, communs à tous les étages : un clic suspend ou réactive, × retire.
+const setFilters = (f: LayerFilter[]) => { store.project.layerFilters = f; void store.commit(); };
+const word = h("input", { type: "text", placeholder: "Masquer les calques contenant…", "aria-label": "Masquer les calques contenant", maxLength: 60 });
+const chips = h("div", { class: "chips" });
+const addWord = h("form", { onsubmit: (e: Event) => {
+  e.preventDefault();
+  const text = word.value.trim(), all = layerFilters(store.project); if (!plain(text)) return;
+  word.value = "";
+  const known = all.some((f) => plain(f.text) === plain(text));
+  setFilters(known ? all.map((f) => (plain(f.text) === plain(text) ? { ...f, on: true } : f)) : [...all, { text, on: true }]);
+} }, word);
+const chip = (f: LayerFilter) => h("span", { class: `chip${f.on ? " on" : ""}` },
+  h("button", { "aria-pressed": String(f.on), title: f.on ? `Réafficher les calques contenant « ${f.text} »` : `Masquer les calques contenant « ${f.text} »`,
+    onclick: () => setFilters(layerFilters(store.project).map((x) => (x === f ? { ...f, on: !f.on } : x))) }, f.text),
+  h("button", { class: "del", title: "Retirer ce filtre", "aria-label": `Retirer le filtre ${f.text}`, onclick: () => setFilters(layerFilters(store.project).filter((x) => x !== f)) }, "×"));
+
+const filters = h("div", { class: "filters" }, h("small", { class: "muted" }, "Calques masqués si leur nom contient :"), chips, addWord, select, search, h("div", { class: "btns" }, bulk("Tout afficher", true), bulk("Tout masquer", false), bulk("Par défaut", null)));
 
 export const layersPanel = h("aside", { class: "panel layers", hidden: true, "aria-label": "Calques" },
   h("h2", {}, h("span", {}, "Calques ", count), h("button", { class: "x", title: "Fermer", "aria-label": "Fermer les calques", onclick: () => { layersPanel.hidden = true; notify(); } }, "×")),
@@ -38,12 +55,12 @@ export function openLayers(id?: string) {
 const available = () => sortLevels(store.project.levels).filter((l) => store.geometry.has(l.id));
 const targets = () => available().filter((l) => scope === ALL || l.id === scope);
 
-interface Row { name: string; color: number; shown: number; total: number; hiddenInDwg: boolean }
+interface Row { name: string; color: number; shown: number; total: number; hiddenInDwg: boolean; filtered: boolean }
 function rows(): Row[] {
-  const by = new Map<string, Row>();
+  const by = new Map<string, Row>(), words = hiddenWords(store.project);
   for (const l of targets()) for (const x of store.geometry.get(l.id)!.layers) {
-    const r = by.get(x.name) ?? { name: x.name, color: x.color, shown: 0, total: 0, hiddenInDwg: false };
-    r.total++; if (layerVisible(x, l.layerOverrides)) r.shown++;
+    const r = by.get(x.name) ?? { name: x.name, color: x.color, shown: 0, total: 0, hiddenInDwg: false, filtered: isFiltered(x.name, words) };
+    r.total++; if (layerVisible(x, l.layerOverrides, words)) r.shown++;
     r.hiddenInDwg ||= x.state !== "on";
     by.set(x.name, r);
   }
@@ -56,13 +73,14 @@ export function renderLayers() {
   const levels = available();
   if (scope !== ALL && !levels.some((l) => l.id === scope)) scope = ALL;
   const on = respectLayers(store.project);
-  respect.input.checked = on; colors.input.checked = !!store.project.dwgColors;
-  byLayer.input.checked = !!store.project.layerColors; byLayer.input.disabled = !store.project.dwgColors;
+  respect.input.checked = on; colors.input.checked = useColors(store.project);
+  byLayer.input.checked = !!store.project.layerColors; byLayer.input.disabled = !useColors(store.project);
   select.replaceChildren(h("option", { value: ALL }, "Tous les étages"), ...levels.map((l) => h("option", { value: l.id }, l.name)));
   select.value = scope;
   filters.hidden = !on;
-  if (!on) { count.textContent = ""; list.replaceChildren(h("p", { class: "empty-s" }, "Tous les calques sont affichés, même ceux éteints ou gelés dans le DWG.")); return; }
+  if (!on) { count.textContent = ""; list.replaceChildren(h("p", { class: "empty-s" }, "Tous les calques sont affichés, même ceux filtrés, éteints ou gelés dans le DWG.")); return; }
 
+  chips.replaceChildren(...layerFilters(store.project).map(chip));
   const all = rows(), top = list.scrollTop, focused = (document.activeElement as HTMLElement)?.dataset?.layer;
   count.textContent = String(all.length);
   list.replaceChildren(...(all.length ? all.map(row) : [h("p", { class: "empty-s" }, "Aucun calque.")]));
@@ -71,7 +89,7 @@ export function renderLayers() {
 }
 
 function row(r: Row): HTMLElement {
-  const partial = r.shown > 0 && r.shown < r.total, note = [partial && `Visible sur ${r.shown} étage${r.shown > 1 ? "s" : ""} sur ${r.total}`, r.hiddenInDwg && "Masqué dans le DWG"].filter(Boolean).join(" · ");
+  const partial = r.shown > 0 && r.shown < r.total, note = [partial && `Visible sur ${r.shown} étage${r.shown > 1 ? "s" : ""} sur ${r.total}`, r.filtered && (r.shown ? "Filtré, affiché à la main" : "Masqué par un filtre"), r.hiddenInDwg && "Masqué dans le DWG"].filter(Boolean).join(" · ");
   const swatch = h("i", { class: "swatch" }); swatch.style.background = r.color === INK ? "var(--text)" : `#${r.color.toString(16).padStart(6, "0")}`;
   const b = h("button", { class: `layer${r.shown ? "" : " off"}`, "aria-pressed": partial ? "mixed" : String(r.shown > 0), title: r.shown === r.total ? "Masquer" : "Afficher",
     onclick: () => store.setLayers(targets().map((l) => l.id), [r.name], r.shown < r.total) },

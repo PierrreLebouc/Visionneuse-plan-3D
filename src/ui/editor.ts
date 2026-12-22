@@ -1,5 +1,5 @@
 import { UNITS, guessUnit } from "../core/geometry";
-import { respectLayers, visibleGroups } from "../core/layers";
+import { hiddenWords, respectLayers, useColors, visibleGroups } from "../core/layers";
 import { parseNumber, pendingLevels, statusOf } from "../core/levels";
 import { store } from "../core/store";
 import type { Pt } from "../core/types";
@@ -81,7 +81,7 @@ function openEditor(queue: string[], wizard: boolean) {
 
     view?.destroy();
     view = new View2D(plan, g, point, (p) => { point = p; err.hidden = true; refresh(); if (!altitude.value) altitude.focus({ preventScroll: true }); }, {
-      dwgColors: !!store.project.dwgColors, layerColors: !!store.project.layerColors, shown: visibleGroups(g, l.layerOverrides, respectLayers(store.project)) });
+      dwgColors: useColors(store.project), layerColors: !!store.project.layerColors, shown: visibleGroups(g, l.layerOverrides, respectLayers(store.project), hiddenWords(store.project)) });
     plan.append(h("button", { type: "button", class: "btn sm refit", onclick: () => view?.fit() }, icon("fit"), "Recadrer"));
   }
 }

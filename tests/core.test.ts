@@ -1,6 +1,7 @@
 import { bestXref, closestXref } from "../src/core/xrefs";
 import { describe, expect, it } from "vitest";
 import { guessUnit, toScene, unitFromInsunits, usefulBounds } from "../src/core/geometry";
+import { hiddenWords, layerVisible, visibleGroups } from "../src/core/layers";
 import { compareRevision, createLevel, createProject, parseNumber, pendingLevels, sortLevels, statusOf } from "../src/core/levels";
 import { packProject, unpackProject } from "../src/core/projectFile";
 import type { Level, PlanGeometry } from "../src/core/types";
@@ -80,6 +81,31 @@ describe("fichier projet", () => {
   it("met en erreur un étage dont le plan manque", () => {
     const p = createProject(); p.levels = [placed()];
     expect(statusOf(unpackProject(packProject(p, new Map())).project.levels[0])).toBe("error");
+  });
+});
+
+describe("filtres de calques", () => {
+  const layer = (name: string, state: "on" | "off" | "frozen" = "on") => ({ name, color: 0, state });
+  it("masque l'habillage par défaut, sans casse ni accents", () => {
+    const w = hiddenWords(createProject());
+    const shown = ["MURS", "A-TXT-10", "légende", "LEGENDES", "xref|Cartouche_A0", "AXES"].filter((n) => layerVisible(layer(n), {}, w));
+    expect(shown).toEqual(["MURS"]);
+  });
+  it("cède devant un choix manuel et se désactive", () => {
+    const p = createProject();
+    expect(layerVisible(layer("AXES"), { AXES: true }, hiddenWords(p))).toBe(true);
+    p.layerFilters = [{ text: "Axe", on: false }, { text: "Mob", on: true }];
+    expect(["AXES", "MOBILIER"].map((n) => layerVisible(layer(n), {}, hiddenWords(p)))).toEqual([true, false]);
+  });
+  it("masque aussi le contenu des blocs posés sur un calque filtré", () => {
+    const g = { layers: [layer("CARTOUCHE"), layer("0")], groups: [{ layer: 1, parents: [0] }, { layer: 1, parents: [] }] };
+    expect(visibleGroups(g, {}, true, ["cartouche"])).toEqual([false, true]);
+  });
+  it("part dans le fichier projet ; un ancien fichier prend les filtres par défaut", () => {
+    const p = createProject(), back = () => unpackProject(packProject(p, new Map())).project;
+    expect(hiddenWords(back())).toEqual(["txt", "legende", "cartouche", "axe"]);
+    p.layerFilters = [{ text: "Mob", on: false }]; expect(back().layerFilters).toEqual(p.layerFilters);
+    p.layerFilters = []; expect(hiddenWords(back())).toEqual([]);
   });
 });
 

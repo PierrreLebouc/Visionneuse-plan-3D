@@ -58,11 +58,16 @@ export interface Level {
   error: string | null;
 }
 
-export interface Project { projectId: string; name: string; levels: Level[]; updatedAt: number; xrefs?: XrefFile[]; /** Affiche les couleurs du dessin au lieu du monochrome. */ dwgColors?: boolean;
+/** Masque les calques dont le nom contient `text`, tant que `on` est vrai. */
+export interface LayerFilter { text: string; on: boolean }
+
+export interface Project { projectId: string; name: string; levels: Level[]; updatedAt: number; xrefs?: XrefFile[]; /** Affiche les couleurs du dessin (par défaut) au lieu du monochrome. */ dwgColors?: boolean;
   /** Dernier fichier .plan3d écrit ou ouvert, et valeur de `updatedAt` à ce moment-là. Propres à ce navigateur. */
   fileName?: string;
   fileSavedAt?: number;
   /** Tient compte de la visibilité des calques (par défaut) ; sinon tout est affiché. */
   useLayers?: boolean;
   /** Donne à chaque objet la couleur de son calque, même s'il a une couleur propre. */
-  layerColors?: boolean }
+  layerColors?: boolean;
+  /** Filtres de calques par nom ; absents : ceux par défaut. */
+  layerFilters?: LayerFilter[] }

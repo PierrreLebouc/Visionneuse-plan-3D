@@ -31,8 +31,9 @@ npm run dev
 1. **Importer** un ou plusieurs plans, ou les déposer dans la fenêtre. Ils arrivent « À configurer ».
 2. **Créer l'espace 3D** : pour chaque étage, cliquer le même point physique, puis saisir l'altitude.
 3. Naviguer : glisser pour tourner, clic droit pour déplacer, molette pour zoomer.
-4. **Couleurs**, dans la barre du bas, passe du monochrome aux couleurs du DWG.
-5. **Calques** ouvre la liste des calques, pour tous les étages ou un seul : afficher, masquer, revenir à l'état du DWG.
+4. À l'ouverture : filaire, sans textes, couleurs du DWG, étages à 100 % d'opacité. La barre du bas change **Plateaux / Filaire**, **Textes** et **Couleurs**.
+5. **Calques** ouvre la liste des calques, pour tous les étages ou un seul : afficher, masquer, revenir à l'état par défaut.
+   Les **filtres** masquent les calques dont le nom contient un mot, sans tenir compte de la casse ni des accents : TXT, Légende, Cartouche et Axe au départ. Un clic suspend un filtre, × le retire, le champ en ajoute. Ils valent pour tout le projet et partent dans le fichier `.plan3d`. Un calque réaffiché à la main l'emporte sur les filtres.
 6. Ajouter des plans plus tard : **Configurer les étages en attente** ne présente que ceux-là.
 
 ### XREF
@@ -62,7 +63,7 @@ Le navigateur garde le travail en continu, mais vider ses données l'efface. **E
 | Plans par niveau | Un plan = un étage ; deux plans peuvent partager une altitude (ailes) |
 | Orientations différentes | Rotation manuelle dans « Orientation » ; recalage par second point à venir |
 | Textes, cotes, hachures | Textes et cotes affichés ; hachures non |
-| Affichage initial | Plateaux semi-transparents |
+| Affichage initial | Filaire en couleurs, sans textes, habillage filtré |
 | Stockage | Plans copiés dans le projet, jamais modifiés |
 | XREF | Chargées si leurs fichiers sont fournis (voir « XREF »). Découpe XCLIP ignorée |
 

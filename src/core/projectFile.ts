@@ -1,6 +1,6 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { newId, statusOf } from "./levels";
-import type { Level, Project, XrefFile } from "./types";
+import type { LayerFilter, Level, Project, XrefFile } from "./types";
 
 const FORMAT = 2; // 2 : fichiers XREF
 export const PROJECT_EXT = ".plan3d";
@@ -16,6 +16,9 @@ export function packProject(project: Project, files: Map<string, Uint8Array>): U
 }
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+const readFilters = (v: unknown): LayerFilter[] | undefined =>
+  Array.isArray(v) ? v.filter((f) => typeof f?.text === "string" && f.text.trim()).map((f) => ({ text: f.text, on: f.on !== false })) : undefined;
 
 /** Lit un projet exporté. Les identifiants sont régénérés : `originalId` permet à l'appelant de reconnaître un projet déjà présent. */
 export function unpackProject(bytes: Uint8Array): { project: Project; files: Map<string, Uint8Array>; originalId: string | null } {
@@ -47,6 +50,6 @@ export function unpackProject(bytes: Uint8Array): { project: Project; files: Map
     files.set(id, data);
     return [{ id, path: x.path }];
   });
-  return { project: { projectId: newId(), xrefs, name: String(raw.name ?? "Projet importé"), levels, updatedAt: num(raw.updatedAt) ?? Date.now(), dwgColors: raw.dwgColors === true, useLayers: raw.useLayers !== false, layerColors: raw.layerColors === true }, files,
+  return { project: { projectId: newId(), xrefs, name: String(raw.name ?? "Projet importé"), levels, updatedAt: num(raw.updatedAt) ?? Date.now(), dwgColors: raw.dwgColors !== false, layerFilters: readFilters(raw.layerFilters), useLayers: raw.useLayers !== false, layerColors: raw.layerColors === true }, files,
     originalId: typeof raw.projectId === "string" && /^[\w-]{1,64}$/.test(raw.projectId) ? raw.projectId : null };
 }

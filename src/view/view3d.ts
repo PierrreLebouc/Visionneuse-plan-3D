@@ -27,10 +27,12 @@ export class View3D {
   private levels: Level[] = [];
   /** Écartement visuel des étages (1 = altitudes réelles). */
   stretch = 1;
-  showTexts = true;
+  showTexts = false;
   dwgColors = false;
   layerColors = false;
   useLayers = true;
+  /** Calques masqués par leur nom (voir `hiddenWords`). */
+  words: string[] = [];
   /** Largeurs masquées par les panneaux : la scène est centrée dans l'espace restant. */
   private left = 0;
   private right = 0;
@@ -92,7 +94,7 @@ export class View3D {
   }
 
   private filter(s: Sheet, l: Level) {
-    const shown = visibleGroups(s.geometry, l.layerOverrides, this.useLayers), key = shown ? shown.map(Number).join("") : "";
+    const shown = visibleGroups(s.geometry, l.layerOverrides, this.useLayers, this.words), key = shown ? shown.map(Number).join("") : "";
     if (key === s.mask) return;
     s.mask = key;
     s.lines.geometry.setIndex(visibleIndex(s.geometry.lineGroups, shown));
