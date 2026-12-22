@@ -35,7 +35,13 @@ npm run dev
 5. **Calques** ouvre la liste des calques, pour tous les étages ou un seul : afficher, masquer, revenir à l'état du DWG.
 6. Ajouter des plans plus tard : **Configurer les étages en attente** ne présente que ceux-là.
 
-Le projet est sauvegardé en continu dans le navigateur. **Enregistrer** crée un fichier `.plan3d` (un zip : `projet.json` et les plans d'origine), à garder ou à partager. Vider les données du navigateur efface la sauvegarde automatique.
+### Fichiers
+
+Le navigateur garde le travail en continu, mais vider ses données l'efface. **Enregistrer** (Ctrl+S) crée un fichier `.plan3d` : un zip avec `projet.json` et les plans d'origine. Il se rouvre avec **Ouvrir** (Ctrl+O) ou en le déposant dans la fenêtre, sur n'importe quel ordinateur.
+
+- Chrome et Edge réécrivent le même fichier à chaque enregistrement ; Firefox et Safari téléchargent un nouveau fichier.
+- Un point orange à côté du nom signale des modifications absentes du fichier.
+- Si le projet ouvert existe déjà dans le navigateur dans une autre version, l'application demande s'il faut le remplacer ou ouvrir une copie.
 
 ## Hypothèses retenues
 

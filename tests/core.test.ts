@@ -67,10 +67,11 @@ it("signale une révision dont le repère a bougé", () => {
 
 describe("fichier projet", () => {
   it("conserve paramètres, statuts et plans", () => {
-    const p = createProject("Bât. A"); p.dwgColors = true; p.useLayers = false; p.levels = [placed({ name: "R+1", altitudeMeters: 3.5, visible: false, opacity: 0.4, layerOverrides: { COTES: false } }), level({ name: "R+2" })];
-    const { project, files } = unpackProject(packProject(p, new Map(p.levels.map((l, i) => [l.id, new Uint8Array([i, 9])]))));
+    const p = createProject("Bât. A"); p.dwgColors = true; p.useLayers = false; p.fileName = "a.plan3d"; p.fileSavedAt = 1; p.levels = [placed({ name: "R+1", altitudeMeters: 3.5, visible: false, opacity: 0.4, layerOverrides: { COTES: false } }), level({ name: "R+2" })];
+    const { project, files, originalId } = unpackProject(packProject(p, new Map(p.levels.map((l, i) => [l.id, new Uint8Array([i, 9])]))));
     expect(project.name).toBe("Bât. A"); expect(project.dwgColors).toBe(true); expect(project.useLayers).toBe(false);
-    expect(project.projectId).not.toBe(p.projectId);
+    expect(project.projectId).not.toBe(p.projectId); expect(originalId).toBe(p.projectId);
+    expect(project.updatedAt).toBe(p.updatedAt); expect(project.fileName).toBeUndefined();
     project.levels.forEach((l, i) => { expect({ ...l, id: "" }).toEqual({ ...p.levels[i], id: "" }); expect([...files.get(l.id)!]).toEqual([i, 9]); });
     expect(project.levels.map(statusOf)).toEqual(["configured", "pending"]);
   });

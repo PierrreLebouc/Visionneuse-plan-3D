@@ -49,6 +49,9 @@ export interface Level {
 }
 
 export interface Project { projectId: string; name: string; levels: Level[]; updatedAt: number; /** Affiche les couleurs du dessin au lieu du monochrome. */ dwgColors?: boolean;
+  /** Dernier fichier .plan3d écrit ou ouvert, et valeur de `updatedAt` à ce moment-là. Propres à ce navigateur. */
+  fileName?: string;
+  fileSavedAt?: number;
   /** Tient compte de la visibilité des calques (par défaut) ; sinon tout est affiché. */
   useLayers?: boolean;
   /** Donne à chaque objet la couleur de son calque, même s'il a une couleur propre. */

@@ -1,7 +1,8 @@
 import { parsePlan } from "../cad/client";
 import { GEOMETRY_VERSION } from "../cad/flatten";
 import * as db from "./db";
-import { createLevel, createProject } from "./levels";
+import { DEFAULT_NAME, createLevel, createProject } from "./levels";
+import { writeFile, type FileHandle } from "./disk";
 import { packProject, unpackProject } from "./projectFile";
 import type { Level, PlanGeometry, Project } from "./types";
 
@@ -9,6 +10,9 @@ const LAST = "projet";
 /** localStorage peut être interdit (navigation privée, page intégrée) : ce n'est qu'un confort. */
 export const remember = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* tant pis */ } };
 const recall = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
+
+/** Le projet a-t-il changé depuis son dernier enregistrement dans un fichier ? */
+export const isDirty = (p: Project) => p.levels.length > 0 && p.updatedAt > (p.fileSavedAt ?? 0);
 
 /** État de l'application. Toute modification est enregistrée puis signalée à l'interface. */
 class Store {
@@ -18,6 +22,8 @@ class Store {
   loading = new Set<string>();
   private listeners = new Set<() => void>();
   onSaveError: (e: unknown) => void = () => {};
+  /** Plans que le navigateur a refusé de stocker. */
+  private memory = new Map<string, Uint8Array>();
   private saves: Promise<void> = Promise.resolve();
 
   subscribe(fn: () => void) { this.listeners.add(fn); }
@@ -26,9 +32,14 @@ class Store {
 
   /** Enregistre et notifie. Les écritures sont mises en file pour garder l'ordre. */
   commit() {
-    this.project.updatedAt = Date.now();
+    this.project.updatedAt = Math.max(Date.now(), this.project.updatedAt + 1);
     remember(LAST, this.project.projectId);
-    const snap = structuredClone(this.project);
+    return this.persist(this.project);
+  }
+
+  /** Enregistre sans marquer le projet comme modifié. */
+  private persist(p: Project) {
+    const snap = structuredClone(p);
     this.saves = this.saves.then(() => db.saveProject(snap)).catch((e) => this.onSaveError(e));
     this.emit();
     return this.saves;
@@ -59,18 +70,18 @@ class Store {
   }
 
   async open(p: Project) {
-    this.project = p; this.geometry.clear(); this.loading = new Set(p.levels.filter((l) => !l.error).map((l) => l.id));
+    this.leave(p); this.project = p; this.geometry.clear(); this.loading = new Set(p.levels.filter((l) => !l.error).map((l) => l.id));
     remember(LAST, p.projectId);
     this.emit();
     await Promise.all(p.levels.filter((l) => !l.error).map(async (l) => {
       let error: string | null = null;
       try {
-        let g = await db.getGeometry(l.id);
+        let g = await db.getGeometry(l.id).catch(() => undefined);
         if (g?.version !== GEOMETRY_VERSION) {
-          const bytes = await db.getFile(l.id);
+          const bytes = await this.bytesOf(l.id);
           if (!bytes) throw new Error("Le plan d'origine est introuvable.");
           g = await parsePlan(bytes);
-          await db.putGeometry(l.id, g);
+          await db.putGeometry(l.id, g).catch(() => {});
         }
         if (this.project === p) this.geometry.set(l.id, g);
       } catch (e) { error = (e as Error).message; }
@@ -80,7 +91,14 @@ class Store {
     }));
   }
 
-  newProject() { this.project = createProject(); this.geometry.clear(); this.loading.clear(); void this.commit(); }
+  /** Un projet neuf resté vide n'a pas à encombrer la liste. */
+  private leave(next: Project) {
+    const p = this.project;
+    if (p !== next && p.projectId !== next.projectId && !p.levels.length && p.name === DEFAULT_NAME)
+      this.saves = this.saves.then(() => db.deleteProject(p)).catch(() => {});
+  }
+
+  newProject() { const p = createProject(); this.leave(p); this.project = p; this.geometry.clear(); this.loading.clear(); void this.commit(); }
 
   async removeProject(p: Project) {
     await this.saves;
@@ -106,7 +124,7 @@ class Store {
       } catch (e) { l.error = (e as Error).message; failed++; }
       // Le plan ou le projet a pu être supprimé pendant la lecture.
       if (!p.levels.includes(l)) continue;
-      try { if (bytes) await db.putPlan(l.id, bytes, g); } catch (e) { this.onSaveError(e); }
+      if (bytes) await this.keep(l.id, bytes, g);
       if (this.project !== p) { await db.saveProject(structuredClone(p)); continue; }
       if (g) this.geometry.set(l.id, g);
       this.loading.delete(l.id);
@@ -118,7 +136,7 @@ class Store {
   /** Remplace le fichier d'un étage ; `keep` conserve la référence, sinon elle est à refaire. */
   async replace(id: string, file: string, bytes: Uint8Array, g: PlanGeometry, keep: boolean) {
     const l = this.level(id); if (!l) return;
-    try { await db.putPlan(id, bytes, g); } catch (e) { this.onSaveError(e); }
+    await this.keep(id, bytes, g);
     this.geometry.set(id, g);
     this.update(id, {
       sourceFile: file, error: null,
@@ -129,22 +147,67 @@ class Store {
 
   async removeLevel(id: string) {
     this.project.levels = this.project.levels.filter((l) => l.id !== id);
-    this.geometry.delete(id); this.loading.delete(id);
+    this.geometry.delete(id); this.loading.delete(id); this.memory.delete(id);
     await this.commit();
     await db.deletePlans([id]).catch(() => {});
   }
 
-  async exportProject(): Promise<Uint8Array> {
+  /** Range un plan ; s'il ne tient pas dans le navigateur, le garde en mémoire pour pouvoir encore l'exporter. */
+  private async keep(id: string, bytes: Uint8Array, g: PlanGeometry | null) {
+    try { await db.putPlan(id, bytes, g); this.memory.delete(id); }
+    catch (e) { this.memory.set(id, bytes); this.onSaveError(e); }
+  }
+  private bytesOf = async (id: string) => this.memory.get(id) ?? (await db.getFile(id).catch(() => undefined));
+
+  private async pack(p: Project): Promise<Uint8Array> {
     const files = new Map<string, Uint8Array>();
-    for (const l of this.project.levels) { const b = await db.getFile(l.id); if (b) files.set(l.id, b); }
-    return packProject(this.project, files);
+    for (const l of p.levels) {
+      const b = await this.bytesOf(l.id);
+      if (b) files.set(l.id, b);
+      else if (!l.error) throw new Error(`Le plan d'origine de « ${l.name} » est introuvable.`);
+    }
+    return packProject(p, files);
   }
 
-  async importProject(bytes: Uint8Array) {
-    const { project, files } = unpackProject(bytes);
-    for (const [id, b] of files) await db.putPlan(id, b, null);
-    await db.saveProject(project);
+  /** Écrit le projet dans un fichier et renvoie son nom ; null si annulé. */
+  async saveToFile(as: boolean): Promise<string | null> {
+    const p = this.project;
+    if (p.levels.some((l) => this.loading.has(l.id))) throw new Error("Attends la fin de la lecture des plans.");
+    let stamp = p.updatedAt;
+    const known = as ? null : (await db.getHandle(p.projectId).catch(() => undefined)) ?? null;
+    const saved = await writeFile(p.name, known, () => { stamp = p.updatedAt; return this.pack(structuredClone(p)); });
+    if (!saved) return null;
+    await db.putHandle(p.projectId, saved.handle).catch(() => {});
+    p.fileName = saved.name; p.fileSavedAt = stamp;
+    await this.persist(p);
+    return saved.name;
+  }
+
+  /** Ouvre un fichier projet. `decide` n'est appelé que si une version différente du même projet existe déjà ici. */
+  async importProject(bytes: Uint8Array, fileName: string, handle: FileHandle | null, decide: (here: Project, fileDate: number) => Promise<"replace" | "copy" | null>): Promise<boolean> {
+    const { project, files, originalId } = unpackProject(bytes);
+    await this.saves;
+    const here = originalId ? (await db.listProjects().catch(() => [] as Project[])).find((p) => p.projectId === originalId) : undefined;
+    const associate = async (p: Project) => { p.fileName = fileName; p.fileSavedAt = p.updatedAt; await db.putHandle(p.projectId, handle).catch(() => {}); };
+
+    if (here && here.updatedAt === project.updatedAt) { // identique : inutile de le dupliquer
+      const p = here.projectId === this.project.projectId ? this.project : here;
+      await associate(p);
+      if (p !== this.project) await this.open(p);
+      this.persist(p);
+      return true;
+    }
+    const choice = here ? await decide(here, project.updatedAt) : null;
+    if (here && !choice) return false;
+    if (choice === "copy") project.name += " (copie)"; else if (originalId) project.projectId = originalId;
+    for (const [id, b] of files) await this.keep(id, b, null);
+    if (choice === "copy") await db.putHandle(project.projectId, null).catch(() => {}); // une copie n'écrase pas le fichier d'origine
+    else await associate(project);
+    await this.saves;
+    await db.saveProject(project).catch((e) => this.onSaveError(e));
+    if (choice === "replace") await db.deletePlans(here!.levels.map((l) => l.id)).catch(() => {});
     await this.open(project);
+    return true;
   }
 }
 

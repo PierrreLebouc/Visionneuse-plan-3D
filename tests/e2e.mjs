@@ -9,12 +9,14 @@ const { chromium } = createRequire(import.meta.url)("playwright");
 const server = await preview({ preview: { port: 4179 } });
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const ctx = await browser.newContext({ viewport: { width: 1360, height: 820 }, deviceScaleFactor: 2, acceptDownloads: true });
+await ctx.addInitScript(() => { if (!location.hash) { delete window.showSaveFilePicker; delete window.showOpenFilePicker; } }); // téléchargement classique
 const page = await ctx.newPage();
 const problems = []; page.on("pageerror", (e) => problems.push(e.message)); page.on("console", (m) => m.type() === "error" && problems.push(m.text()));
 const shot = (n) => process.env.CAPTURES && page.screenshot({ path: `${process.env.CAPTURES}/${n}.png` });
 const ok = (m) => console.log("✓", m);
 const choose = async (click, files) => { const [c] = await Promise.all([page.waitForEvent("filechooser"), click()]); await c.setFiles(files); };
-const project = () => page.evaluate(() => new Promise((res) => { const r = indexedDB.open("visionneuse-plan-3d"); r.onsuccess = () => { const q = r.result.transaction("projects").objectStore("projects").getAll(); q.onsuccess = () => res(q.result.sort((a, b) => b.updatedAt - a.updatedAt)[0]); }; }));
+const project = () => page.evaluate(() => new Promise((res) => { const r = indexedDB.open("visionneuse-plan-3d"); r.onsuccess = () => { const q = r.result.transaction("projects").objectStore("projects").getAll(); q.onsuccess = () => res(q.result.find((p) => p.projectId === localStorage.getItem("projet"))); }; }));
+const count = () => page.evaluate(() => new Promise((res) => { const r = indexedDB.open("visionneuse-plan-3d"); r.onsuccess = () => { const q = r.result.transaction("projects").objectStore("projects").count(); q.onsuccess = () => res(q.result); }; }));
 const lvl = async (n) => (await project()).levels.find((l) => l.name === n);
 
 // Clique près d'un point du dessin : la vue est cadrée sur l'emprise, l'aimantation doit faire le reste.
@@ -75,9 +77,15 @@ try {
   assert.deepEqual((await project()).levels, saved.levels); ok("projet retrouvé après rechargement");
 
   const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Enregistrer" }).click()]); const file = await dl.path();
-  await page.locator(".project").click(); await shot("7-projets"); await page.locator("dialog").getByRole("button", { name: "Nouveau projet" }).click(); await page.getByText("Empile tes plans.").waitFor();
-  await page.locator(".project").click(); await choose(() => page.getByRole("button", { name: "Ouvrir un fichier" }).click(), [{ name: "a.plan3d", mimeType: "application/zip", buffer: readFileSync(file) }]);
-  await page.locator(".tag3d").nth(3).waitFor(); assert.equal(await page.locator(".dot.err").count(), 1); ok("export puis réouverture du fichier projet");
+  await page.locator(".project").click(); await shot("7-projets"); await page.locator("dialog").getByRole("button", { name: "Nouveau", exact: true }).click(); await page.getByText("Empile tes plans.").waitFor();
+  await page.locator(".project").click(); await choose(() => page.locator("dialog").getByRole("button", { name: "Ouvrir…" }).click(), [{ name: "a.plan3d", mimeType: "application/zip", buffer: readFileSync(file) }]);
+  await page.locator(".tag3d").nth(3).waitFor(); assert.equal(await page.locator(".dot.err").count(), 1); 
+  assert.equal(await count(), 1); assert.deepEqual((await project()).levels, saved.levels); ok("export puis réouverture à l'identique, sans doublon");
+  await page.getByRole("button", { name: "Masquer RDC" }).click(); await page.locator(".unsaved").waitFor();
+  const reopen = async () => { await page.locator(".project").click(); await choose(() => page.locator("dialog").getByRole("button", { name: "Ouvrir…" }).click(), [{ name: "a.plan3d", mimeType: "application/zip", buffer: readFileSync(file) }]); await page.getByText("déjà dans le navigateur").waitFor(); };
+  await reopen(); await shot("14-conflit"); await page.getByRole("button", { name: "Remplacer" }).last().click(); await page.getByRole("button", { name: "Masquer RDC" }).waitFor(); assert.equal(await count(), 1); assert.equal(await page.locator(".unsaved").isVisible(), false);
+  await page.getByRole("button", { name: "Masquer RDC" }).click(); await reopen(); await page.getByRole("button", { name: "Ouvrir une copie" }).click(); await page.locator(".project", { hasText: "(copie)" }).waitFor(); assert.equal(await count(), 2);
+  await page.locator(".tag3d").nth(3).waitFor(); ok("version différente : remplacer ou ouvrir une copie, point « modifié »");
 
   await page.locator(".level .main", { hasText: "R+2" }).click();
   await choose(() => page.getByRole("button", { name: "Remplacer" }).click(), "exemples/RDC.dxf"); await page.getByText("Le repère semble avoir changé").waitFor(); await shot("8-revision");
@@ -101,6 +109,18 @@ try {
   await page.getByRole("button", { name: "3D", exact: true }).click(); await page.getByLabel("Écartement visuel").fill("2.5"); await page.getByRole("button", { name: "3D", exact: true }).click();
   await page.getByLabel("Changer de thème").click(); await page.waitForTimeout(300); await shot("10-clair");
   await page.setViewportSize({ width: 390, height: 800 }); await page.waitForTimeout(400); await shot("11-mobile");
+
+  // Enregistrement en place : de vrais descripteurs de fichier, pris dans le stockage privé du navigateur
+  const p2 = await ctx.newPage(); await p2.goto("http://localhost:4179/#direct");
+  const picks = () => p2.evaluate(() => window.picks);
+  const stub = () => p2.evaluate(() => { window.picks = 0; const f = async () => { window.picks++; return (await navigator.storage.getDirectory()).getFileHandle("essai.plan3d", { create: true }); }; window.showSaveFilePicker = f; window.showOpenFilePicker = async () => [await f()]; });
+  const size = () => p2.evaluate(async () => { const f = await (await (await navigator.storage.getDirectory()).getFileHandle("essai.plan3d")).getFile(); return `${f.size}/${f.lastModified}`; });
+  await p2.locator(".tag3d").nth(3).waitFor(); await stub();
+  await p2.keyboard.press("Control+s"); await p2.getByText("Enregistré : essai.plan3d").waitFor(); const s1 = await size(); assert.equal(await picks(), 1);
+  await p2.reload(); await p2.locator(".tag3d").nth(3).waitFor(); await stub(); await p2.getByRole("button", { name: "Masquer R+1" }).click(); await p2.locator(".unsaved").waitFor();
+  await p2.getByRole("button", { name: "Enregistrer" }).click(); await p2.locator(".unsaved").waitFor({ state: "hidden" }); assert.equal(await picks(), 0); assert.notEqual(await size(), s1);
+  await p2.locator(".project").click(); await p2.locator("dialog").getByRole("button", { name: "Nouveau", exact: true }).click(); await p2.getByText("Empile tes plans.").waitFor(); await p2.keyboard.press("Control+o");
+  await p2.getByRole("button", { name: "Afficher R+1" }).waitFor(); ok("Ctrl+S réécrit le même fichier, même après rechargement ; Ctrl+O le rouvre");
   assert.deepEqual(problems, []); ok("aucune erreur dans la console");
 } catch (e) { await shot("echec"); console.error("✗", e.message, problems); process.exitCode = 1; }
 finally { await browser.close(); await server.close(); }

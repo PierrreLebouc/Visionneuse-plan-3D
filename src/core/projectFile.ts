@@ -8,15 +8,15 @@ export const PROJECT_EXT = ".plan3d";
 /** Un projet exporté = un zip : projet.json + les plans d'origine, inchangés. */
 export function packProject(project: Project, files: Map<string, Uint8Array>): Uint8Array {
   const levels = project.levels.map((l) => ({ ...l, status: statusOf(l), file: files.has(l.id) ? `plans/${l.id}` : null }));
-  const zip: Record<string, Uint8Array> = { "projet.json": strToU8(JSON.stringify({ format: FORMAT, ...project, levels }, null, 2)) };
+  const zip: Record<string, Uint8Array> = { "projet.json": strToU8(JSON.stringify({ format: FORMAT, ...project, levels, fileName: undefined, fileSavedAt: undefined }, null, 2)) };
   for (const l of project.levels) { const b = files.get(l.id); if (b) zip[`plans/${l.id}`] = b; }
   return zipSync(zip, { level: 6 });
 }
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
-/** Ouvre un projet exporté. Les identifiants sont régénérés : rouvrir un export n'écrase jamais un projet existant. */
-export function unpackProject(bytes: Uint8Array): { project: Project; files: Map<string, Uint8Array> } {
+/** Lit un projet exporté. Les identifiants sont régénérés : `originalId` permet à l'appelant de reconnaître un projet déjà présent. */
+export function unpackProject(bytes: Uint8Array): { project: Project; files: Map<string, Uint8Array>; originalId: string | null } {
   let zip: Record<string, Uint8Array>, raw: any;
   try { zip = unzipSync(bytes); raw = JSON.parse(strFromU8(zip["projet.json"])); }
   catch { throw new Error("Ce fichier n'est pas un projet valide."); }
@@ -38,5 +38,6 @@ export function unpackProject(bytes: Uint8Array): { project: Project; files: Map
       error: data ? (typeof l.error === "string" ? l.error : null) : "Le plan d'origine manque dans le projet.",
     };
   });
-  return { project: { projectId: newId(), name: String(raw.name ?? "Projet importé"), levels, updatedAt: Date.now(), dwgColors: raw.dwgColors === true, useLayers: raw.useLayers !== false, layerColors: raw.layerColors === true }, files };
+  return { project: { projectId: newId(), name: String(raw.name ?? "Projet importé"), levels, updatedAt: num(raw.updatedAt) ?? Date.now(), dwgColors: raw.dwgColors === true, useLayers: raw.useLayers !== false, layerColors: raw.layerColors === true }, files,
+    originalId: typeof raw.projectId === "string" && /^[\w-]{1,64}$/.test(raw.projectId) ? raw.projectId : null };
 }

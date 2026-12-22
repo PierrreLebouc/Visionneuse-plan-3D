@@ -3,7 +3,8 @@ import type { Bounds, Level, LevelStatus, PlanGeometry, Project } from "./types"
 export const newId = () => crypto.randomUUID();
 export const stripExt = (f: string) => f.replace(/\.[^.]+$/, "");
 
-export function createProject(name = "Nouveau projet"): Project {
+export const DEFAULT_NAME = "Nouveau projet";
+export function createProject(name = DEFAULT_NAME): Project {
   return { projectId: newId(), name, levels: [], updatedAt: Date.now() };
 }
 

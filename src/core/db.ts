@@ -1,4 +1,5 @@
 import { openDB } from "idb";
+import type { FileHandle } from "./disk";
 import type { PlanGeometry, Project } from "./types";
 
 // Tout reste dans le navigateur (IndexedDB) : aucun plan n'est envoyé sur un serveur.
@@ -15,6 +16,12 @@ export const getFile = async (id: string): Promise<Uint8Array | undefined> => (a
 export const getGeometry = async (id: string): Promise<PlanGeometry | undefined> => (await db).get("geometry", id);
 export const putGeometry = async (id: string, g: PlanGeometry) => { await (await db).put("geometry", g, id); };
 
+const handleKey = (projectId: string) => `fichier:${projectId}`;
+export const getHandle = async (projectId: string): Promise<FileHandle | undefined> => (await db).get("files", handleKey(projectId));
+export const putHandle = async (projectId: string, h: FileHandle | null) => {
+  const d = await db; if (h) await d.put("files", h, handleKey(projectId)); else await d.delete("files", handleKey(projectId));
+};
+
 export async function putPlan(id: string, bytes: Uint8Array, g: PlanGeometry | null) {
   const tx = (await db).transaction(["files", "geometry"], "readwrite");
   await Promise.all([
@@ -28,5 +35,6 @@ export async function deletePlans(ids: string[]) {
 }
 export async function deleteProject(p: Project) {
   await deletePlans(p.levels.map((l) => l.id));
+  await putHandle(p.projectId, null);
   await (await db).delete("projects", p.projectId);
 }
