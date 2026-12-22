@@ -1,0 +1,41 @@
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { newId, statusOf } from "./levels";
+import type { Level, Project } from "./types";
+
+const FORMAT = 1;
+export const PROJECT_EXT = ".plan3d";
+
+/** Un projet exporté = un zip : projet.json + les plans d'origine, inchangés. */
+export function packProject(project: Project, files: Map<string, Uint8Array>): Uint8Array {
+  const levels = project.levels.map((l) => ({ ...l, status: statusOf(l), file: files.has(l.id) ? `plans/${l.id}` : null }));
+  const zip: Record<string, Uint8Array> = { "projet.json": strToU8(JSON.stringify({ format: FORMAT, ...project, levels }, null, 2)) };
+  for (const l of project.levels) { const b = files.get(l.id); if (b) zip[`plans/${l.id}`] = b; }
+  return zipSync(zip, { level: 6 });
+}
+
+const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+/** Ouvre un projet exporté. Les identifiants sont régénérés : rouvrir un export n'écrase jamais un projet existant. */
+export function unpackProject(bytes: Uint8Array): { project: Project; files: Map<string, Uint8Array> } {
+  let zip: Record<string, Uint8Array>, raw: any;
+  try { zip = unzipSync(bytes); raw = JSON.parse(strFromU8(zip["projet.json"])); }
+  catch { throw new Error("Ce fichier n'est pas un projet valide."); }
+  if (!Array.isArray(raw?.levels)) throw new Error("Ce fichier n'est pas un projet valide.");
+  if (raw.format > FORMAT) throw new Error("Ce projet vient d'une version plus récente de l'application.");
+
+  const files = new Map<string, Uint8Array>();
+  const levels = raw.levels.map((l: any): Level => {
+    const id = newId(), data = typeof l.file === "string" ? zip[l.file] : undefined;
+    if (data) files.set(id, data);
+    const x = num(l.referencePoint?.x), y = num(l.referencePoint?.y), unit = num(l.unitToMeters);
+    return {
+      id, name: String(l.name ?? "Sans nom"), sourceFile: String(l.sourceFile ?? ""),
+      referencePoint: x !== null && y !== null ? { x, y } : null,
+      altitudeMeters: num(l.altitudeMeters), unitToMeters: unit && unit > 0 ? unit : null,
+      rotationRadians: num(l.rotationRadians) ?? 0, visible: l.visible !== false,
+      opacity: Math.min(1, Math.max(0.05, num(l.opacity) ?? 0.8)), renderMode: l.renderMode === "wire" ? "wire" : "plate",
+      error: data ? (typeof l.error === "string" ? l.error : null) : "Le plan d'origine manque dans le projet.",
+    };
+  });
+  return { project: { projectId: newId(), name: String(raw.name ?? "Projet importé"), levels, updatedAt: Date.now() }, files };
+}

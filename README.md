@@ -1,0 +1,77 @@
+# Visionneuse plan 3D
+
+Empile des plans d'étage **DWG** ou **DXF** dans l'espace, à plat, chacun à son altitude. Pas de maquette BIM, pas de murs extrudés : les plans restent des feuilles 2D autour desquelles on tourne.
+
+Tout se passe dans le navigateur : ni AutoCAD, ni convertisseur, ni serveur. Les plans ne quittent pas l'ordinateur.
+
+## Lancer
+
+Il faut [Node.js](https://nodejs.org) 20 ou plus récent.
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+**Voir un exemple**, sur l'accueil, ouvre un bâtiment fictif dont il reste un étage à placer. Ses plans sont dans `exemples/`. Leurs origines sont différentes : le point commun est l'angle bas-gauche de la cage d'escalier.
+
+| Commande | Rôle |
+| --- | --- |
+| `npm run build` | Version à déployer dans `dist/` (hébergement statique, n'importe quelle adresse) |
+| `npm run build:demo` | Page de démonstration dans `dist-demo/`, exemple ouvert d'office |
+| `npm test` | Tests : géométrie, unités, statuts, file d'attente, sauvegarde, lecture DWG/DXF |
+| `npm run e2e` | Critères d'acceptation dans un vrai navigateur (après `build` ; nécessite Playwright) |
+| `npm run exemples` | Régénère les plans d'exemple |
+
+## Utiliser
+
+1. **Importer** un ou plusieurs plans, ou les déposer dans la fenêtre. Ils arrivent « À configurer ».
+2. **Créer l'espace 3D** : pour chaque étage, cliquer le même point physique, puis saisir l'altitude.
+3. Naviguer : glisser pour tourner, clic droit pour déplacer, molette pour zoomer.
+4. Ajouter des plans plus tard : **Configurer les étages en attente** ne présente que ceux-là.
+
+Le projet est sauvegardé en continu dans le navigateur. **Enregistrer** crée un fichier `.plan3d` (un zip : `projet.json` et les plans d'origine), à garder ou à partager. Vider les données du navigateur efface la sauvegarde automatique.
+
+## Hypothèses retenues
+
+| Question du cahier des charges | Choix de la V1 |
+| --- | --- |
+| Web ou bureau | Application web locale |
+| DWG ou DXF | Les deux, directement |
+| Plans par niveau | Un plan = un étage ; deux plans peuvent partager une altitude (ailes) |
+| Orientations différentes | Rotation manuelle dans « Orientation » ; recalage par second point à venir |
+| Textes, cotes, hachures | Textes et cotes affichés ; hachures non |
+| Affichage initial | Plateaux semi-transparents |
+| Stockage | Plans copiés dans le projet, jamais modifiés |
+| XREF | Non chargées, signalées dans la fiche de l'étage |
+
+L'altitude saisie est la hauteur d'affichage de la feuille. Le curseur « Écart » ne change que l'affichage.
+
+## Limites
+
+- Non affichés, mais signalés : hachures, images, solides 3D, repères multiples, objets métier (proxy).
+- Les couleurs et types de ligne du dessin ne sont pas repris.
+- Un trait oublié très loin du plan est exclu de la taille du plateau.
+- 4 millions de segments au maximum par plan.
+
+## Code
+
+```
+src/core   modèle, placement, statuts, sauvegarde (sans interface)
+src/cad    lecture DWG/DXF dans un worker, aplatissement en segments
+src/view   scène 3D et sélection du point en 2D (Three.js)
+src/ui     panneau des étages, assistant, dialogues
+```
+
+`toScene` (`src/core/geometry.ts`) est l'unique formule de placement. Le statut d'un étage est toujours déduit de ses données (`statusOf`).
+
+## Licence
+
+GPL-3.0, imposée par LibreDWG, qui lit les DWG : toute version distribuée doit rester sous GPL avec son code source.
+
+- [LibreDWG](https://www.gnu.org/software/libredwg/) via [libredwg-web](https://github.com/mlightcad/libredwg-web), GPL-3.0. Les DWG de `tests/fixtures/` viennent de sa suite de tests.
+- [Three.js](https://threejs.org), dxf-parser, fflate : MIT. idb : ISC. Geist : OFL.
+- Police de tracé : The Hershey Fonts were originally created by Dr. A. V. Hershey while working at the U. S. National Bureau of Standards. The format of the Font data in this distribution was originally created by James Hurt, Cognition, Inc., 900 Technology Park Drive, Billerica, MA 01821.
