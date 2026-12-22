@@ -2,7 +2,7 @@
 
 Empile des plans d'étage **DWG** ou **DXF** dans l'espace, à plat, chacun à son altitude. Pas de maquette BIM, pas de murs extrudés : les plans restent des feuilles 2D autour desquelles on tourne.
 
-Tout se passe dans le navigateur : ni AutoCAD, ni convertisseur, ni serveur. Les plans ne quittent pas l'ordinateur.
+Tout se passe dans le navigateur : ni AutoCAD, ni convertisseur, ni serveur. Les plans ne quittent pas l'ordinateur..
 
 ## Lancer
 
