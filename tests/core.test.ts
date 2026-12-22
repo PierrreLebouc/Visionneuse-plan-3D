@@ -67,9 +67,9 @@ it("signale une révision dont le repère a bougé", () => {
 
 describe("fichier projet", () => {
   it("conserve paramètres, statuts et plans", () => {
-    const p = createProject("Bât. A"); p.levels = [placed({ name: "R+1", altitudeMeters: 3.5, visible: false, opacity: 0.4 }), level({ name: "R+2" })];
+    const p = createProject("Bât. A"); p.dwgColors = true; p.levels = [placed({ name: "R+1", altitudeMeters: 3.5, visible: false, opacity: 0.4 }), level({ name: "R+2" })];
     const { project, files } = unpackProject(packProject(p, new Map(p.levels.map((l, i) => [l.id, new Uint8Array([i, 9])]))));
-    expect(project.name).toBe("Bât. A");
+    expect(project.name).toBe("Bât. A"); expect(project.dwgColors).toBe(true);
     expect(project.projectId).not.toBe(p.projectId);
     project.levels.forEach((l, i) => { expect({ ...l, id: "" }).toEqual({ ...p.levels[i], id: "" }); expect([...files.get(l.id)!]).toEqual([i, 9]); });
     expect(project.levels.map(statusOf)).toEqual(["configured", "pending"]);

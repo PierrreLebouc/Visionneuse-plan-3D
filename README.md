@@ -31,7 +31,8 @@ npm run dev
 1. **Importer** un ou plusieurs plans, ou les déposer dans la fenêtre. Ils arrivent « À configurer ».
 2. **Créer l'espace 3D** : pour chaque étage, cliquer le même point physique, puis saisir l'altitude.
 3. Naviguer : glisser pour tourner, clic droit pour déplacer, molette pour zoomer.
-4. Ajouter des plans plus tard : **Configurer les étages en attente** ne présente que ceux-là.
+4. **Couleurs**, dans la barre du bas, passe du monochrome aux couleurs du DWG.
+5. Ajouter des plans plus tard : **Configurer les étages en attente** ne présente que ceux-là.
 
 Le projet est sauvegardé en continu dans le navigateur. **Enregistrer** crée un fichier `.plan3d` (un zip : `projet.json` et les plans d'origine), à garder ou à partager. Vider les données du navigateur efface la sauvegarde automatique.
 
@@ -53,7 +54,7 @@ L'altitude saisie est la hauteur d'affichage de la feuille. Le curseur « Écart
 ## Limites
 
 - Non affichés, mais signalés : hachures, images, solides 3D, repères multiples, objets métier (proxy).
-- Les couleurs et types de ligne du dessin ne sont pas repris.
+- **Couleurs** reprend celles du dessin (objet, calque, bloc, couleurs vraies). La couleur 7, le noir et le blanc purs suivent le thème. Types et épaisseurs de ligne ne sont pas repris.
 - Un trait oublié très loin du plan est exclu de la taille du plateau.
 - 4 millions de segments au maximum par plan.
 

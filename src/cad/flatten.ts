@@ -1,10 +1,10 @@
 import { unitFromInsunits, usefulBounds } from "../core/geometry";
-import type { PlanGeometry, Pt } from "../core/types";
-import { LW_CLOSED, type Drawing, type Entity } from "./model";
+import { INK, type PlanGeometry, type Pt } from "../core/types";
+import { LW_CLOSED, ownColor, type Drawing, type Entity } from "./model";
 import { cleanMText, cleanText, strokeText, textWidth, wrap } from "./strokeFont";
 
 /** À incrémenter quand le résultat change : les géométries en cache sont alors recalculées. */
-export const GEOMETRY_VERSION = 1;
+export const GEOMETRY_VERSION = 2;
 const MAX_SEGMENTS = 4_000_000;
 const MAX_DEPTH = 16;
 
@@ -29,10 +29,11 @@ function ocs(n?: { x: number; y: number; z: number }): M {
 }
 
 class Segments {
-  data = new Float64Array(4096); length = 0;
-  push(x1: number, y1: number, x2: number, y2: number) {
+  data = new Float64Array(4096); colors = new Uint32Array(1024); length = 0;
+  push(x1: number, y1: number, x2: number, y2: number, color: number) {
     if (!Number.isFinite(x1 + y1 + x2 + y2)) return;
-    if (this.length + 4 > this.data.length) { const d = new Float64Array(this.data.length * 2); d.set(this.data); this.data = d; }
+    if (this.length + 4 > this.data.length) { const d = new Float64Array(this.data.length * 2); d.set(this.data); this.data = d; const c = new Uint32Array(d.length / 4); c.set(this.colors); this.colors = c; }
+    this.colors[this.length / 4] = color;
     this.data[this.length++] = x1; this.data[this.length++] = y1; this.data[this.length++] = x2; this.data[this.length++] = y2;
   }
   view() { return this.data.subarray(0, this.length); }
@@ -49,13 +50,17 @@ const IGNORED = new Set(["XLINE", "RAY", "VIEWPORT", "ATTDEF", "ATTRIB", "POINT"
 export function flatten(dwg: Drawing): PlanGeometry {
   const lines = new Segments(), texts = new Segments();
   const unsupported = new Map<string, number>(), xrefs = new Set<string>(), missing = new Set<string>();
-  let truncated = false;
+  let truncated = false, ink: number = INK; // `ink` : couleur de l'objet en cours de tracé
   const skip = (label: string) => unsupported.set(label, (unsupported.get(label) ?? 0) + 1);
   const byHandle = new Map([...dwg.blocks.values()].filter((b) => b.handle).map((b) => [b.handle, b]));
 
   const seg = (m: M, a: Pt, b: Pt, out = lines) => {
     if (lines.length + texts.length >= MAX_SEGMENTS * 4) { truncated = true; return; }
-    out.push(m[0] * a.x + m[2] * a.y + m[4], m[1] * a.x + m[3] * a.y + m[5], m[0] * b.x + m[2] * b.y + m[4], m[1] * b.x + m[3] * b.y + m[5]);
+    out.push(m[0] * a.x + m[2] * a.y + m[4], m[1] * a.x + m[3] * a.y + m[5], m[0] * b.x + m[2] * b.y + m[4], m[1] * b.x + m[3] * b.y + m[5], ink);
+  };
+  const colorOf = (e: Entity, layer: string, blockColor: number) => {
+    const c = ownColor(e);
+    return c === "block" ? blockColor : c === "layer" ? dwg.layers.get(layer)?.color ?? INK : c;
   };
   const path = (m: M, pts: Pt[], closed = false) => {
     for (let i = 1; i < pts.length; i++) seg(m, pts[i - 1], pts[i]);
@@ -85,7 +90,7 @@ export function flatten(dwg: Drawing): PlanGeometry {
     rows.forEach((s, i) => line(mt, s, { x: (-textWidth(s, h) * col) / 2, y: top - h - i * step }, h));
   }
 
-  function draw(list: Entity[], m: M, depth: number, parentLayer?: string) {
+  function draw(list: Entity[], m: M, depth: number, parentLayer?: string, blockColor: number = INK) {
     for (const e of list) {
       if (truncated) return;
       if (e.isVisible === false) continue;
@@ -93,6 +98,7 @@ export function flatten(dwg: Drawing): PlanGeometry {
       const layer = parentLayer !== undefined && (e.layer ?? "0") === "0" ? parentLayer : e.layer ?? "0";
       const st = dwg.layers.get(layer);
       if (st?.frozen || (st?.off && e.type !== "INSERT")) continue;
+      ink = colorOf(e, layer, blockColor);
       try { entity(e, m, depth, layer); } catch { skip("objets illisibles"); }
     }
   }
@@ -129,11 +135,11 @@ export function flatten(dwg: Drawing): PlanGeometry {
       case "MTEXT": return mtext(m, e);
       case "DIMENSION": {
         const b = dwg.blocks.get(e.name);
-        return b && depth < MAX_DEPTH ? draw(b.entities, m, depth + 1, layer) : skip("cotes sans tracé");
+        return b && depth < MAX_DEPTH ? draw(b.entities, m, depth + 1, layer, ink) : skip("cotes sans tracé");
       }
       case "ACAD_TABLE": {
         const b = byHandle.get(e.blockRecordHandle);
-        return b && depth < MAX_DEPTH ? draw(b.entities, mul(m, move(e.startPoint.x, e.startPoint.y)), depth + 1, layer) : skip("tableaux");
+        return b && depth < MAX_DEPTH ? draw(b.entities, mul(m, move(e.startPoint.x, e.startPoint.y)), depth + 1, layer, ink) : skip("tableaux");
       }
       case "INSERT": return insert(e, m, depth, layer);
       default: if (!IGNORED.has(e.type)) skip(UNSUPPORTED[e.type] ?? e.type.toLowerCase());
@@ -141,8 +147,9 @@ export function flatten(dwg: Drawing): PlanGeometry {
   }
 
   function insert(e: Entity, m: M, depth: number, layer: string) {
+    const own = ink;
     if (!dwg.layers.get(layer)?.off)
-      for (const a of e.attribs ?? []) if (!(a.flags & 1) && a.text?.text) text(m, a.text);
+      for (const a of e.attribs ?? []) if (!(a.flags & 1) && a.text?.text) { ink = colorOf(a, a.layer ?? layer, own); text(m, a.text); }
     const b = dwg.blocks.get(e.name);
     if (!b) { missing.add(e.name); return; }
     if (b.xref && !b.entities.length) { xrefs.add(e.name); return; }
@@ -152,7 +159,7 @@ export function flatten(dwg: Drawing): PlanGeometry {
     for (let r = 0; r < Math.max(1, e.rowCount || 1); r++)
       for (let c = 0; c < Math.max(1, e.columnCount || 1); c++) {
         if (truncated) return;
-        draw(b.entities, mul(mul(mul(base, move(c * (e.columnSpacing || 0), r * (e.rowSpacing || 0))), scale), move(-b.basePoint.x, -b.basePoint.y)), depth + 1, layer);
+        draw(b.entities, mul(mul(mul(base, move(c * (e.columnSpacing || 0), r * (e.rowSpacing || 0))), scale), move(-b.basePoint.x, -b.basePoint.y)), depth + 1, layer, own);
       }
   }
 
@@ -169,7 +176,7 @@ export function flatten(dwg: Drawing): PlanGeometry {
   if (xrefs.size) warnings.push(`Références externes (XREF) non chargées : ${[...xrefs].join(", ")}.`);
   if (missing.size) warnings.push(`Blocs introuvables : ${[...missing].slice(0, 5).join(", ")}${missing.size > 5 ? "…" : ""}.`);
   if (unsupported.size) warnings.push(`Non affichés : ${[...unsupported].map(([k, n]) => `${k} (${n})`).join(", ")}.`);
-  return { version: GEOMETRY_VERSION, origin, lines: local(lines), texts: local(texts), bounds, unitToMeters: unitFromInsunits(dwg.insunits), warnings };
+  return { version: GEOMETRY_VERSION, origin, lines: local(lines), texts: local(texts), lineColors: lines.colors.slice(0, lines.length / 4), textColors: texts.colors.slice(0, texts.length / 4), bounds, unitToMeters: unitFromInsunits(dwg.insunits), warnings };
 }
 
 const TAU = 2 * Math.PI;

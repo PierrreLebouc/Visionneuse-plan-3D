@@ -2,7 +2,7 @@ import type { LibreDwg } from "@mlightcad/libredwg-web";
 import type { PlanGeometry } from "../core/types";
 import { readDxf } from "./dxfFallback";
 import { flatten } from "./flatten";
-import type { Drawing } from "./model";
+import { layerColor, type Drawing } from "./model";
 
 const DWG = 0, DXF = 1;
 
@@ -26,7 +26,7 @@ export function readPlan(lib: LibreDwg | null, bytes: Uint8Array): PlanGeometry 
   if (lib) try {
     const d = readLibre(lib, bytes, DXF);
     // LibreDWG perd l'état « éteint » des calques en DXF : on le reprend de l'autre lecture.
-    fallback?.layers.forEach((v, k) => d.layers.set(k, v));
+    fallback?.layers.forEach((v, k) => d.layers.set(k, { ...v, color: v.off ? v.color : d.layers.get(k)?.color ?? v.color }));
     d.insunits ||= fallback?.insunits ?? null;
     found.push(flatten(d));
   } catch { /* idem */ }
@@ -44,7 +44,7 @@ function readLibre(lib: LibreDwg, bytes: Uint8Array, type: number): Drawing {
     return {
       insunits: Number((db.header as any)?.INSUNITS) || null,
       entities: model?.entities.length ? model.entities : db.entities.filter((e) => !e.isInPaperSpace),
-      layers: new Map(db.tables.LAYER.entries.map((l) => [l.name, { off: !!l.off, frozen: !!l.frozen }])),
+      layers: new Map(db.tables.LAYER.entries.map((l) => [l.name, { off: !!l.off, frozen: !!l.frozen, color: layerColor(l) }])),
       blocks: new Map(records.map((b) => [b.name, { basePoint: b.basePoint, entities: b.entities, xref: !!(b.flags & 4), handle: (b as any).handle }])),
     } as Drawing;
   } finally { lib.dwg_free(ptr); }

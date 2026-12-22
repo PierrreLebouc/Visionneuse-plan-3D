@@ -86,7 +86,8 @@ try {
   await choose(() => page.getByRole("button", { name: "Importer", exact: true }).click(), "tests/fixtures/example_2018.dwg");
   await page.getByRole("button", { name: /en attente \(1\)/ }).waitFor(); ok("DWG 2018 natif lu dans le navigateur");
 
-  await page.waitForTimeout(3000); await page.getByRole("button", { name: "Face" }).click(); await page.waitForTimeout(300); await shot("9-face");
+  await page.getByRole("button", { name: "Couleurs" }).click(); assert.equal((await project()).dwgColors, true); await page.waitForTimeout(300); await shot("12-couleurs");
+  await page.waitForTimeout(2700); await page.getByRole("button", { name: "Face" }).click(); await page.waitForTimeout(300); await shot("9-face");
   await page.getByRole("button", { name: "3D", exact: true }).click(); await page.getByLabel("Écartement visuel").fill("2.5"); await page.getByRole("button", { name: "3D", exact: true }).click();
   await page.getByLabel("Changer de thème").click(); await page.waitForTimeout(300); await shot("10-clair");
   await page.setViewportSize({ width: 390, height: 800 }); await page.waitForTimeout(400); await shot("11-mobile");

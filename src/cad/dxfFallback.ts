@@ -1,5 +1,5 @@
 import DxfParser from "dxf-parser";
-import { LW_CLOSED, type Drawing, type Entity } from "./model";
+import { LW_CLOSED, layerColor, type Drawing, type Entity } from "./model";
 
 const RAD = Math.PI / 180;
 
@@ -12,7 +12,7 @@ export function decodeDxf(bytes: Uint8Array): string {
 /** Second lecteur DXF, plus tolérant que LibreDWG sur les fichiers minimalistes ou anciens. */
 export function readDxf(bytes: Uint8Array): Drawing {
   const dxf: any = new DxfParser().parseSync(decodeDxf(bytes));
-  const layers = new Map(Object.values<any>(dxf.tables?.layer?.layers ?? {}).map((l) => [l.name, { off: l.visible === false, frozen: !!l.frozen }]));
+  const layers = new Map(Object.values<any>(dxf.tables?.layer?.layers ?? {}).map((l) => [l.name, { off: l.visible === false, frozen: !!l.frozen, color: layerColor(l) }]));
   const blocks = new Map(Object.values<any>(dxf.blocks ?? {}).map((b) => [b.name, {
     basePoint: b.position ?? { x: 0, y: 0 }, xref: !!b.xrefPath || !!((b.type ?? 0) & 4), entities: (b.entities ?? []).map(convert),
   }]));

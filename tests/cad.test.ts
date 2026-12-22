@@ -2,6 +2,7 @@ import { LibreDwg } from "@mlightcad/libredwg-web";
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { flatten } from "../src/cad/flatten";
+import { INK } from "../src/core/types";
 import type { Drawing, Entity } from "../src/cad/model";
 import { readPlan } from "../src/cad/read";
 import { cleanMText, cleanText } from "../src/cad/strokeFont";
@@ -39,6 +40,17 @@ describe("fichiers réels", () => {
     expect(s.some((v) => v.endsWith(",0,5"))).toBe(true);
     // Calque éteint : non tracé
     expect(s).not.toContain("0,0,1,1");
+  });
+  it("reprend les couleurs : objet, calque, bloc et couleurs vraies", () => {
+    const g = read("tests/fixtures/couleurs.dxf");
+    const color = Object.fromEntries(segs(g).map((s, i) => [`${s[0]},${s[1]}`, g.lineColors[i]]));
+    expect(color).toEqual({
+      "0,10": 0xff0000, "0,11": 0x00ff00, "0,12": 0x0a78c8, "0,13": INK, "0,14": 0xff8000, "0,15": 0xff7f00,
+      "100,100": 0x0000ff, "100,101": 0x0a78c8, "100,102": 0xff0000, // bloc inséré en bleu
+      "200,100": 0x0a78c8, "200,101": 0x0a78c8, "200,102": 0xff0000, // bloc inséré « DuCalque »
+    });
+    expect(new Set(g.textColors)).toEqual(new Set([0xff0000]));
+    expect(new Set(read("tests/fixtures/example_2018.dwg").lineColors)).toContain(0x00ffff); // calque de couleur 4
   });
   it("lit les plans d'exemple (DXF minimaux)", () => {
     const g = read("exemples/RDC.dxf");

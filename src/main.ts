@@ -51,6 +51,7 @@ function render() {
   root.classList.toggle("blank", !levels.length);
   layout();
   renderPanel(list); renderEmpty(levels.length, done, waiting); renderTools(done);
+  view.dwgColors = !!project.dwgColors;
   view.sync(levels, geometry);
 }
 
@@ -80,7 +81,8 @@ function renderTools(done: number) {
   stretch.addEventListener("input", () => { view.stretch = Number(stretch.value); factor.textContent = `×${view.stretch}`; view.sync(store.project.levels, store.geometry); });
   tools.replaceChildren(
     b("Plateaux", mode("plate"), plate), b("Filaire", mode("wire"), !plate), h("hr"),
-    b("Textes", () => { view.showTexts = !view.showTexts; render(); }, view.showTexts), h("hr"),
+    b("Textes", () => { view.showTexts = !view.showTexts; render(); }, view.showTexts),
+    b("Couleurs", () => { store.project.dwgColors = !store.project.dwgColors; void store.commit(); }, !!store.project.dwgColors), h("hr"),
     b("3D", () => view.fit("iso")), b("Dessus", () => view.fit("top")), b("Face", () => view.fit("front")), h("hr"),
     h("label", { class: "range", title: "Écarte les étages à l'écran. ×1 = altitudes réelles." }, "Écart", stretch, factor));
 }

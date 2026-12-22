@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { PlanGeometry, Pt } from "../core/types";
-import { css } from "./theme";
+import { colorAttribute, css } from "./theme";
 
 const SNAP_PX = 12;
 
@@ -17,14 +17,16 @@ export class View2D {
   private moved = 0; private queued = false; private fitted = false;
   private observer: ResizeObserver;
 
-  constructor(private host: HTMLElement, private g: PlanGeometry, private point: Pt | null, private onPoint: (p: Pt) => void) {
-    this.material.color.set(css("--text"));
+  constructor(private host: HTMLElement, private g: PlanGeometry, private point: Pt | null, private onPoint: (p: Pt) => void, dwgColors = false) {
+    const ink = new THREE.Color(css("--text"));
+    this.material.vertexColors = dwgColors; if (!dwgColors) this.material.color.copy(ink);
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     host.replaceChildren(this.renderer.domElement, this.snap, this.marker);
-    for (const a of [g.lines, g.texts]) {
+    for (const [a, colors] of [[g.lines, g.lineColors], [g.texts, g.textColors]] as const) {
       const p = new Float32Array((a.length / 2) * 3);
       for (let i = 0, j = 0; i < a.length; i += 2, j += 3) { p[j] = a[i]; p[j + 1] = a[i + 1]; }
       const mesh = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(p, 3)), this.material);
+      if (dwgColors) mesh.geometry.setAttribute("color", colorAttribute(colors, ink));
       mesh.frustumCulled = false; this.scene.add(mesh);
     }
     const c = this.renderer.domElement;

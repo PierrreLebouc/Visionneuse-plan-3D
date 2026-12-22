@@ -37,5 +37,5 @@ export function unpackProject(bytes: Uint8Array): { project: Project; files: Map
       error: data ? (typeof l.error === "string" ? l.error : null) : "Le plan d'origine manque dans le projet.",
     };
   });
-  return { project: { projectId: newId(), name: String(raw.name ?? "Projet importé"), levels, updatedAt: Date.now() }, files };
+  return { project: { projectId: newId(), name: String(raw.name ?? "Projet importé"), levels, updatedAt: Date.now(), dwgColors: raw.dwgColors === true }, files };
 }

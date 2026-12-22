@@ -16,7 +16,9 @@ function plan(ox, oy, title, draw) {
   line(13500, 7000, 13500, 10900);
   draw({ line, rect, room, text, door, col });
   text(0, -1500, title, 600);
-  return [0, "SECTION", 2, "HEADER", 9, "$ACADVER", 1, "AC1009", 9, "$INSUNITS", 70, 4, 0, "ENDSEC", 0, "SECTION", 2, "ENTITIES", ...out, 0, "ENDSEC", 0, "EOF", ""].join("\n");
+  return [0, "SECTION", 2, "HEADER", 9, "$ACADVER", 1, "AC1009", 9, "$INSUNITS", 70, 4, 0, "ENDSEC", 0, "SECTION", 2, "TABLES", 0, "TABLE", 2, "LAYER", 70, 4,
+    ...[["MURS", 7], ["PORTES", 3], ["POTEAUX", 1], ["TEXTES", 2]].flatMap(([n, c]) => [0, "LAYER", 2, n, 70, 0, 62, c, 6, "CONTINUOUS"]), 0, "ENDTAB",
+    0, "ENDSEC", 0, "SECTION", 2, "ENTITIES", ...out, 0, "ENDSEC", 0, "EOF", ""].join("\n");
 }
 
 const grid = (d) => { for (let x = 4000; x < 28000; x += 6000) for (const y of [4000, 14000]) d.col(x, y); };

@@ -4,12 +4,12 @@ import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer
 import { toScene } from "../core/geometry";
 import { formatAltitude, statusOf } from "../core/levels";
 import type { Level, PlanGeometry } from "../core/types";
-import { css } from "./theme";
+import { colorAttribute, css } from "./theme";
 
 interface Sheet {
   geometry: PlanGeometry; group: THREE.Group; label: CSS2DObject;
   line: THREE.LineBasicMaterial; edge: THREE.LineBasicMaterial; plate: THREE.MeshBasicMaterial;
-  plateMesh: THREE.Mesh; edgeMesh: THREE.LineLoop; texts: THREE.LineSegments;
+  plateMesh: THREE.Mesh; edgeMesh: THREE.LineLoop; texts: THREE.LineSegments; lines: THREE.LineSegments; tint: string;
 }
 
 /** Pile de feuilles. Z est vertical, 1 unité = 1 mètre. */
@@ -27,6 +27,7 @@ export class View3D {
   /** Écartement visuel des étages (1 = altitudes réelles). */
   stretch = 1;
   showTexts = true;
+  dwgColors = false;
   /** Largeur masquée à gauche par le panneau : la scène est centrée dans l'espace restant. */
   private inset = 0;
 
@@ -61,7 +62,7 @@ export class View3D {
       s.group.scale.setScalar(l.unitToMeters!);
       s.group.visible = l.visible; s.label.visible = l.visible;
       s.texts.visible = this.showTexts;
-      s.line.color = ink; s.edge.color = ink; s.plate.color = paper;
+      this.tint(s, ink); s.edge.color = ink; s.plate.color = paper;
       s.line.opacity = l.opacity; s.edge.opacity = l.opacity * 0.3; s.plate.opacity = l.opacity * 0.7;
       s.plateMesh.visible = s.edgeMesh.visible = l.renderMode === "plate";
       const el = s.label.element as HTMLElement;
@@ -72,6 +73,18 @@ export class View3D {
     if (!this.levels.length) this.framed = false;
     else if (!this.framed) this.fit();
     this.render();
+  }
+
+  /** Applique les couleurs du dessin ou le monochrome ; ne reconstruit rien si rien n'a changé. */
+  private tint(s: Sheet, ink: THREE.Color) {
+    const key = this.dwgColors ? ink.getHexString() : "mono";
+    if (key !== s.tint) {
+      s.tint = key;
+      for (const [o, c] of [[s.lines, s.geometry.lineColors], [s.texts, s.geometry.textColors]] as const)
+        if (this.dwgColors) o.geometry.setAttribute("color", colorAttribute(c, ink)); else o.geometry.deleteAttribute("color");
+      s.line.vertexColors = this.dwgColors; s.line.needsUpdate = true;
+    }
+    if (this.dwgColors) s.line.color.set(0xffffff); else s.line.color.copy(ink);
   }
 
   private build(id: string, g: PlanGeometry): Sheet {
@@ -95,7 +108,7 @@ export class View3D {
     const label = new CSS2DObject(el); label.position.set(x1, y0, 0); label.center.set(0, 0.5);
     const group = new THREE.Group(); group.add(plateMesh, edgeMesh, lines, texts, label);
     this.scene.add(group);
-    return { geometry: g, group, label, line, edge, plate, plateMesh, edgeMesh, texts };
+    return { geometry: g, group, label, line, edge, plate, plateMesh, edgeMesh, lines, texts, tint: "mono" };
   }
 
   private drop(id: string, s: Sheet) {
@@ -135,7 +148,7 @@ export class View3D {
     // Vue de dessus : léger décalage pour ne pas aligner la caméra sur l'axe vertical.
     const dir = { iso: [-0.55, -1, 0.62], top: [0, -0.0001, 1], front: [0, -1, 0.02] }[view];
     this.controls.target.copy(sphere.center);
-    this.camera.position.copy(sphere.center).addScaledVector(new THREE.Vector3(...dir).normalize(), d);
+    this.camera.position.copy(sphere.center).addScaledVector(new THREE.Vector3(...dir).normalize(), d * 1.12); // marge pour les étiquettes
     this.camera.near = d / 500; this.camera.far = d * 50; this.camera.updateProjectionMatrix();
     this.controls.minDistance = d / 200; this.controls.maxDistance = d * 10;
     this.controls.update(); this.render();

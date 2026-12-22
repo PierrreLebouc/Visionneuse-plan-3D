@@ -79,7 +79,7 @@ function openEditor(queue: string[], wizard: boolean) {
     side.replaceChildren(...kids.filter((k) => k !== null));
 
     view?.destroy();
-    view = new View2D(plan, g, point, (p) => { point = p; err.hidden = true; refresh(); if (!altitude.value) altitude.focus({ preventScroll: true }); });
+    view = new View2D(plan, g, point, (p) => { point = p; err.hidden = true; refresh(); if (!altitude.value) altitude.focus({ preventScroll: true }); }, store.project.dwgColors);
     plan.append(h("button", { type: "button", class: "btn sm refit", onclick: () => view?.fit() }, icon("fit"), "Recadrer"));
   }
 }

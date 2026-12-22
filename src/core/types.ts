@@ -9,12 +9,17 @@ export interface PlanGeometry {
   /** [x1, y1, x2, y2, …] relatifs à `origin`, en unités du dessin. */
   lines: Float32Array;
   texts: Float32Array;
+  /** Une couleur 0xRRGGBB par segment ; INK = « couleur 7 », noire ou blanche selon le fond. */
+  lineColors: Uint32Array;
+  textColors: Uint32Array;
   /** Emprise utile, en coordonnées du dessin (objets isolés très lointains exclus). */
   bounds: Bounds;
   /** Facteur lu dans le fichier ; null si le fichier ne déclare pas d'unité exploitable. */
   unitToMeters: number | null;
   warnings: string[];
 }
+
+export const INK = 0xffffffff;
 
 export type LevelStatus = "pending" | "configured" | "error";
 export type RenderMode = "plate" | "wire";
@@ -34,4 +39,4 @@ export interface Level {
   error: string | null;
 }
 
-export interface Project { projectId: string; name: string; levels: Level[]; updatedAt: number }
+export interface Project { projectId: string; name: string; levels: Level[]; updatedAt: number; /** Affiche les couleurs du dessin au lieu du monochrome. */ dwgColors?: boolean }
