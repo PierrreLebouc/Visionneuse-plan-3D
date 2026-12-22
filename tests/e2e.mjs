@@ -60,7 +60,7 @@ try {
   await page.getByRole("button", { name: "Afficher R+2" }).click();
 
   const before = await project();
-  await choose(() => page.getByRole("button", { name: "Importer", exact: true }).click(), [{ name: "Sous-sol.dxf", mimeType: "application/octet-stream", buffer: readFileSync("exemples/Sous-sol.dxf") }, { name: "casse.dwg", mimeType: "application/octet-stream", buffer: Buffer.from("pas un plan") }]);
+  await choose(() => page.getByRole("button", { name: "Ajouter des étages" }).click(), [{ name: "Sous-sol.dxf", mimeType: "application/octet-stream", buffer: readFileSync("exemples/Sous-sol.dxf") }, { name: "casse.dwg", mimeType: "application/octet-stream", buffer: Buffer.from("pas un plan") }]);
   await page.locator(".dot.err").waitFor(); await page.getByRole("button", { name: "Configurer les étages en attente (1)" }).waitFor();
   assert.equal(await page.locator(".tag3d").count(), 3); ok("ajout tardif « à configurer », fichier invalide en erreur, pile intacte");
   await page.locator(".level .main", { hasText: "casse" }).click(); await page.getByText("ni un DWG ni un DXF").waitFor(); await shot("6-ajout");

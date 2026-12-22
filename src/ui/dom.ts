@@ -41,9 +41,11 @@ export function toast(message: string, error = false) {
 
 export function pickFiles(accept: string, multiple = false): Promise<File[]> {
   return new Promise((resolve) => {
-    const i = h("input", { type: "file", accept, multiple });
-    i.addEventListener("change", () => resolve([...(i.files ?? [])]));
-    i.addEventListener("cancel", () => resolve([]));
+    const i = h("input", { type: "file", accept, multiple, hidden: true });
+    const end = (f: File[]) => { i.remove(); resolve(f); };
+    i.addEventListener("change", () => end([...(i.files ?? [])]));
+    i.addEventListener("cancel", () => end([]));
+    document.body.append(i); // hors de la page, certains navigateurs oublient le champ avant la réponse
     i.click();
   });
 }

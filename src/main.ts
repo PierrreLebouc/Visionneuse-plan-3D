@@ -20,6 +20,7 @@ const stage = h("div", { id: "stage" }), list = h("div", { class: "levels" }), c
 const empty = h("div", { class: "welcome" }), tools = h("div", { class: "pill tools" });
 const saveBtn = h("button", { class: "btn soft", onclick: () => void saveProject() }, "Enregistrer");
 const dirty = h("i", { class: "dot unsaved", title: "Modifié depuis le dernier enregistrement dans un fichier" });
+const addLevels = h("button", { class: "btn add", onclick: () => void importPlans() }, "+ Ajouter des étages");
 const projectName = h("span", {}), configure = h("button", { class: "btn dark", onclick: configurePending });
 const themeBtn = h("button", { class: "ico", title: "Thème clair / sombre", "aria-label": "Changer de thème", onclick: () => {
   root.dataset.theme = isDark() ? "light" : "dark"; remember("theme", root.dataset.theme!); render();
@@ -34,7 +35,7 @@ document.getElementById("app")!.append(
     h("div", { class: "pill" },
       h("button", { class: "btn soft", onclick: () => void importPlans() }, "Importer"),
       saveBtn, themeBtn)),
-  h("aside", { class: "panel" }, h("h2", {}, "Étages", count), list, configure),
+  h("aside", { class: "panel" }, h("h2", {}, "Étages", count), list, addLevels, configure),
   layersPanel, tools,
   h("div", { id: "toast", class: "toast", role: "status" }));
 
@@ -56,7 +57,7 @@ function render() {
   dirty.hidden = !project.fileName || !isDirty(project);
   saveBtn.disabled = !levels.length;
   count.textContent = levels.length ? `${done} / ${levels.length} configurés` : "";
-  configure.hidden = !waiting;
+  configure.hidden = !waiting; addLevels.hidden = !levels.length;
   configure.textContent = done ? `Configurer les étages en attente (${waiting})` : "Créer l'espace 3D";
   themeBtn.replaceChildren(icon(isDark() ? "sun" : "moon"));
   root.classList.toggle("blank", !levels.length);

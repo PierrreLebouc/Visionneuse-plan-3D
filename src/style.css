@@ -166,3 +166,5 @@ aside.layers h2 .x { background: transparent; margin: -6px -4px -6px 0; }
 .wait { display: flex; align-items: center; gap: 10px; }
 .msg.ok { background: var(--panel); }
 .xrefs small { white-space: normal !important; overflow-wrap: anywhere; }
+.panel .add { margin-top: 8px; border-style: dashed; color: var(--muted); }
+.panel .add:hover { color: inherit; }
