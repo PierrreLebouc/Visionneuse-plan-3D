@@ -3,9 +3,15 @@ import ACI from "./aci.json";
 
 /** Dessin CAO normalisé : forme commune aux deux lecteurs (LibreDWG et dxf-parser). Angles en radians. */
 export type Entity = { type: string; layer?: string; isVisible?: boolean; colorIndex?: number; color?: number } & Record<string, any>;
-export interface Block { basePoint: { x: number; y: number }; entities: Entity[]; xref: boolean; handle?: string }
+export interface Block {
+  name: string; basePoint: { x: number; y: number }; entities: Entity[]; handle?: string;
+  /** Référence externe : chemin écrit dans le dessin, et dessin rattaché s'il a été fourni. */
+  xref: boolean; overlay?: boolean; path?: string; drawing?: Drawing;
+}
 export interface Drawing {
   insunits: number | null;
+  /** Point de base du dessin ($INSBASE), utilisé quand il sert de XREF. */
+  base?: { x: number; y: number };
   entities: Entity[];
   blocks: Map<string, Block>;
   layers: Map<string, { off: boolean; frozen: boolean; color?: number }>;

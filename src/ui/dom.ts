@@ -48,6 +48,16 @@ export function pickFiles(accept: string, multiple = false): Promise<File[]> {
   });
 }
 
+/** Dossier entier, sous-dossiers compris ; seuls les plans sont gardés. */
+export function pickFolder(): Promise<File[]> {
+  return new Promise((resolve) => {
+    const i = h("input", { type: "file", multiple: true, webkitdirectory: true });
+    i.addEventListener("change", () => resolve([...(i.files ?? [])].filter((f) => /\.(dwg|dxf)$/i.test(f.name))));
+    i.addEventListener("cancel", () => resolve([]));
+    i.click();
+  });
+}
+
 export function sheet(cls: string, ...kids: Child[]): HTMLDialogElement {
   const d = h("dialog", { class: `sheet ${cls}` }, ...kids);
   d.addEventListener("close", () => d.remove());

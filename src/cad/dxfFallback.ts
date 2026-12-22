@@ -14,9 +14,9 @@ export function readDxf(bytes: Uint8Array): Drawing {
   const dxf: any = new DxfParser().parseSync(decodeDxf(bytes));
   const layers = new Map(Object.values<any>(dxf.tables?.layer?.layers ?? {}).map((l) => [l.name, { off: l.visible === false, frozen: !!l.frozen, color: layerColor(l) }]));
   const blocks = new Map(Object.values<any>(dxf.blocks ?? {}).map((b) => [b.name, {
-    basePoint: b.position ?? { x: 0, y: 0 }, xref: !!b.xrefPath || !!((b.type ?? 0) & 4), entities: (b.entities ?? []).map(convert),
+    name: b.name, basePoint: b.position ?? { x: 0, y: 0 }, xref: !!b.xrefPath || !!((b.type ?? 0) & 12), overlay: !!((b.type ?? 0) & 8), path: b.xrefPath || undefined, entities: (b.entities ?? []).map(convert),
   }]));
-  return { insunits: dxf.header?.$INSUNITS ?? null, layers, blocks, entities: dxf.entities.filter((e: any) => !e.inPaperSpace).map(convert) };
+  return { insunits: dxf.header?.$INSUNITS ?? null, base: dxf.header?.$INSBASE, layers, blocks, entities: dxf.entities.filter((e: any) => !e.inPaperSpace).map(convert) };
 }
 
 function convert(e: any): Entity {

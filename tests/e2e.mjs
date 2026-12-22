@@ -121,6 +121,27 @@ try {
   await p2.getByRole("button", { name: "Enregistrer" }).click(); await p2.locator(".unsaved").waitFor({ state: "hidden" }); assert.equal(await picks(), 0); assert.notEqual(await size(), s1);
   await p2.locator(".project").click(); await p2.locator("dialog").getByRole("button", { name: "Nouveau", exact: true }).click(); await p2.getByText("Empile tes plans.").waitFor(); await p2.keyboard.press("Control+o");
   await p2.getByRole("button", { name: "Afficher R+1" }).waitFor(); ok("Ctrl+S réécrit le même fichier, même après rechargement ; Ctrl+O le rouvre");
+
+  // XREF : un plan arrive sans ses références, on les donne, elles suivent dans le fichier projet
+  const X = "tests/fixtures/xref/", segments = async (n) => { const id = (await lvl(n)).id; return page.evaluate((id) => new Promise((res) => { const r = indexedDB.open("visionneuse-plan-3d"); r.onsuccess = () => { const q = r.result.transaction("geometry").objectStore("geometry").get(id); q.onsuccess = () => res(q.result && q.result.lines.length / 4); }; }), id); };
+  const nouveau = async () => { await page.locator(".project").click(); await page.locator("dialog").getByRole("button", { name: "Nouveau", exact: true }).click(); await page.getByText("Empile tes plans.").waitFor(); };
+  await nouveau(); await choose(() => page.getByRole("button", { name: "Importer des plans" }).click(), [X + "hote.dxf", X + "vide.dxf"]);
+  await page.getByText("Manquantes (2)").waitFor(); await shot("15-xref"); assert.equal(await segments("hote"), 1); assert.match((await lvl("vide")).error, /XREF/);
+  await choose(() => page.getByRole("button", { name: "Choisir le dossier" }).click(), X.slice(0, -1));
+  await page.getByText("Rattachées (2)").waitFor(); await shot("16-xref-ok"); // Fond et Trame ; Note (superposée, imbriquée) et les autres fichiers du dossier sont laissés
+  assert.equal(await segments("hote"), 4); assert.equal(await segments("vide"), 1); assert.equal((await lvl("vide")).error, null); ok("XREF retrouvées dans un dossier, imbriquées comprises, partagées entre étages");
+  await page.locator("dialog").getByRole("button", { name: "Fermer" }).click();
+  const [xd] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Enregistrer" }).click()]), xf = await xd.path();
+  await page.locator(".project").click(); await page.locator("dialog").getByRole("button", { name: "Nouveau", exact: true }).click(); await page.getByText("Empile tes plans.").waitFor();
+  await page.evaluate(() => new Promise((res) => { const r = indexedDB.open("visionneuse-plan-3d"); r.onsuccess = () => { const t = r.result.transaction(["projects", "files", "geometry"], "readwrite"); for (const n of ["files", "geometry", "projects"]) t.objectStore(n).clear(); t.oncomplete = res; }; })); // autre ordinateur
+  await choose(() => page.getByRole("button", { name: "Ouvrir un projet" }).click(), [{ name: "x.plan3d", mimeType: "application/zip", buffer: readFileSync(xf) }]);
+  await page.getByText("2 plans prêts.").waitFor(); assert.equal(await segments("hote"), 4); assert.equal(await segments("vide"), 1); ok("les XREF voyagent dans le fichier projet");
+  await nouveau(); await choose(() => page.getByRole("button", { name: "Importer des plans" }).click(), [X + "hote.dxf", X + "Fond.dxf", X + "Trame.dxf"]);
+  await page.getByText("2 fichiers sont des XREF").waitFor(); await shot("17-xref-tri"); await page.getByRole("button", { name: "XREF seulement" }).click(); await page.getByText("Un plan prêt.").waitFor(); assert.equal(await segments("hote"), 4);
+  await page.locator(".level .main").click(); await page.getByRole("button", { name: "XREF", exact: true }).click(); await page.getByRole("button", { name: "Retirer Fond.dxf" }).click(); await page.getByText("Manquante (1)").waitFor(); assert.equal(await segments("hote"), 1);
+  await choose(() => page.getByRole("button", { name: "Choisir le fichier de Fond.dxf" }).click(), [{ name: "fond_indB.dxf", mimeType: "", buffer: readFileSync(X + "Fond.dxf") }]);
+  await page.getByText("Rattachées (2)").waitFor(); assert.equal(await segments("hote"), 4); await page.getByRole("button", { name: "En faire un étage" }).first().click(); await page.getByText("Rattachée (1)").waitFor(); await page.locator("dialog").getByRole("button", { name: "Fermer" }).click(); await page.getByText("2 plans prêts.").waitFor();
+  ok("import groupé trié, XREF retirée, renommée, transformée en étage");
   assert.deepEqual(problems, []); ok("aucune erreur dans la console");
 } catch (e) { await shot("echec"); console.error("✗", e.message, problems); process.exitCode = 1; }
 finally { await browser.close(); await server.close(); }

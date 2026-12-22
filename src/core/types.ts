@@ -24,7 +24,15 @@ export interface PlanGeometry {
   /** Facteur lu dans le fichier ; null si le fichier ne déclare pas d'unité exploitable. */
   unitToMeters: number | null;
   warnings: string[];
+  /** Références externes insérées dans le plan, directement ou non. */
+  xrefs: XrefUse[];
 }
+
+/** `key` : fichier utilisé (réserve XREF ou étage) ; null si personne ne l'a fourni. */
+export interface XrefUse { path: string; key: string | null; error?: string }
+
+/** Fichier fourni pour les XREF, commun à tous les étages du projet. `path` sert à le reconnaître. */
+export interface XrefFile { id: string; path: string }
 
 export const INK = 0xffffffff;
 
@@ -44,11 +52,13 @@ export interface Level {
   renderMode: RenderMode;
   /** Calques forcés visibles ou masqués ; les autres suivent le DWG. */
   layerOverrides?: Record<string, boolean>;
+  /** Chemins des XREF que le plan demande et que personne n'a fournies. */
+  missingXrefs?: string[];
   /** Message lisible si le fichier n'a pas pu être lu. */
   error: string | null;
 }
 
-export interface Project { projectId: string; name: string; levels: Level[]; updatedAt: number; /** Affiche les couleurs du dessin au lieu du monochrome. */ dwgColors?: boolean;
+export interface Project { projectId: string; name: string; levels: Level[]; updatedAt: number; xrefs?: XrefFile[]; /** Affiche les couleurs du dessin au lieu du monochrome. */ dwgColors?: boolean;
   /** Dernier fichier .plan3d écrit ou ouvert, et valeur de `updatedAt` à ce moment-là. Propres à ce navigateur. */
   fileName?: string;
   fileSavedAt?: number;

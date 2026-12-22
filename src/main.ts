@@ -10,6 +10,7 @@ import { configurePending } from "./ui/editor";
 import { openProject, openProjectFile, projectMenu, saveProject } from "./ui/files";
 import { layersPanel, onLayersToggle, openLayers, renderLayers } from "./ui/layers";
 import { PLAN_TYPES, openRow, renderPanel } from "./ui/panel";
+import { afterImport } from "./ui/xrefs";
 import { isDark } from "./view/theme";
 import { View3D } from "./view/view3d";
 
@@ -104,8 +105,9 @@ async function importPlans(files?: File[]) {
   if (!files.length) return;
   const project = files.find((f) => isProjectFile(f.name));
   if (project) return openProjectFile(project);
-  const { ok, failed } = await store.importFiles(files);
+  const { ok, failed, shared } = await store.importFiles(files);
   toast(failed ? `${ok} importé${ok > 1 ? "s" : ""}, ${failed} en erreur` : `${ok} plan${ok > 1 ? "s" : ""} importé${ok > 1 ? "s" : ""}`, failed > 0);
+  await afterImport(shared);
 }
 
 addEventListener("dragover", (e) => e.preventDefault());

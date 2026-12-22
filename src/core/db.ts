@@ -33,8 +33,10 @@ export async function deletePlans(ids: string[]) {
   const tx = (await db).transaction(["files", "geometry"], "readwrite");
   await Promise.all([...ids.flatMap((id) => [tx.objectStore("files").delete(id), tx.objectStore("geometry").delete(id)]), tx.done]);
 }
+/** Tous les fichiers rangés pour un projet : étages et XREF. */
+export const ownedIds = (p: Project) => [...p.levels, ...(p.xrefs ?? [])].map((x) => x.id);
 export async function deleteProject(p: Project) {
-  await deletePlans(p.levels.map((l) => l.id));
+  await deletePlans(ownedIds(p));
   await putHandle(p.projectId, null);
   await (await db).delete("projects", p.projectId);
 }

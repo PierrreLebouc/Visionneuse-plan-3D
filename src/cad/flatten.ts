@@ -5,7 +5,7 @@ import { LW_CLOSED, ownColor, type Drawing, type Entity } from "./model";
 import { cleanMText, cleanText, strokeText, textWidth, wrap } from "./strokeFont";
 
 /** À incrémenter quand le résultat change : les géométries en cache sont alors recalculées. */
-export const GEOMETRY_VERSION = 3;
+export const GEOMETRY_VERSION = 4;
 const MAX_SEGMENTS = 4_000_000;
 const MAX_DEPTH = 16;
 
@@ -48,12 +48,17 @@ const UNSUPPORTED: Record<string, string> = {
 // Sans intérêt sur un plan affiché : constructions infinies, fenêtres, définitions d'attribut…
 const IGNORED = new Set(["XLINE", "RAY", "VIEWPORT", "ATTDEF", "ATTRIB", "POINT", "WIPEOUT", "SEQEND", "VERTEX", "LIGHT", "SECTION"]);
 
-export function flatten(dwg: Drawing): PlanGeometry {
+export function flatten(root: Drawing): PlanGeometry {
+  // Dessin en cours : le fichier lui-même, ou une XREF pendant qu'on la trace.
+  let dwg = root, prefix = "";
+  const open: Drawing[] = [root];
   const lines = new Segments(), texts = new Segments();
   const unsupported = new Map<string, number>(), xrefs = new Set<string>(), missing = new Set<string>();
   let truncated = false, ink: number = INK, group = 0; // couleur et groupe de l'objet en cours de tracé
   const skip = (label: string) => unsupported.set(label, (unsupported.get(label) ?? 0) + 1);
-  const byHandle = new Map([...dwg.blocks.values()].filter((b) => b.handle).map((b) => [b.handle, b]));
+  const byHandle = (handle: string) => { if (handle) for (const b of dwg.blocks.values()) if (b.handle === handle) return b; };
+  /** Comme AutoCAD : « fichier|calque » pour les calques d'une XREF, sauf le calque 0. */
+  const full = (layer = "0") => (layer === "0" ? layer : prefix + layer);
 
   const seg = (m: M, a: Pt, b: Pt, out = lines) => {
     if (lines.length + texts.length >= MAX_SEGMENTS * 4) { truncated = true; return; }
@@ -65,7 +70,8 @@ export function flatten(dwg: Drawing): PlanGeometry {
   const layerId = (name: string): number => {
     let i = layerIndex.get(name);
     if (i === undefined) {
-      const l = dwg.layers.get(name);
+      // Les réglages du plan hôte priment sur ceux de la XREF ; le nom complet n'existe que s'ils y sont enregistrés.
+      const l = root.layers.get(name) ?? dwg.layers.get(name.slice(prefix.length));
       layerIndex.set(name, (i = layers.length));
       layers.push({ name, color: l?.color ?? INK, state: l?.frozen ? "frozen" : l?.off ? "off" : "on" });
     }
@@ -80,7 +86,7 @@ export function flatten(dwg: Drawing): PlanGeometry {
   const inside = (parents: number[], layer: string) => { const i = layerId(layer); return parents.includes(i) ? parents : [...parents, i]; };
   const colorOf = (e: Entity, layer: string, blockColor: number) => {
     const c = ownColor(e);
-    return c === "block" ? blockColor : c === "layer" ? dwg.layers.get(layer)?.color ?? INK : c;
+    return c === "block" ? blockColor : c === "layer" ? layers[layerId(layer)].color : c;
   };
   const path = (m: M, pts: Pt[], closed = false) => {
     for (let i = 1; i < pts.length; i++) seg(m, pts[i - 1], pts[i]);
@@ -116,7 +122,7 @@ export function flatten(dwg: Drawing): PlanGeometry {
       if (truncated) return;
       if (e.isVisible === false) continue;
       // Un objet du calque 0 dans un bloc prend le calque de l'insertion.
-      const layer = parentLayer !== undefined && (e.layer ?? "0") === "0" ? parentLayer : e.layer ?? "0";
+      const layer = parentLayer !== undefined && (e.layer ?? "0") === "0" ? parentLayer : full(e.layer);
       // Les calques masqués sont lus aussi : leur visibilité se règle à l'affichage.
       let g = known.get(layer);
       if (g === undefined) known.set(layer, (g = groupId(layerId(layer), parents)));
@@ -161,7 +167,7 @@ export function flatten(dwg: Drawing): PlanGeometry {
         return b && depth < MAX_DEPTH ? draw(b.entities, m, depth + 1, layer, ink, inside(parents, layer)) : skip("cotes sans tracé");
       }
       case "ACAD_TABLE": {
-        const b = byHandle.get(e.blockRecordHandle);
+        const b = byHandle(e.blockRecordHandle);
         return b && depth < MAX_DEPTH ? draw(b.entities, mul(m, move(e.startPoint.x, e.startPoint.y)), depth + 1, layer, ink, inside(parents, layer)) : skip("tableaux");
       }
       case "INSERT": return insert(e, m, depth, layer, parents);
@@ -172,22 +178,30 @@ export function flatten(dwg: Drawing): PlanGeometry {
   function insert(e: Entity, m: M, depth: number, layer: string, parents: number[]) {
     const own = ink, nested = inside(parents, layer);
     for (const a of e.attribs ?? []) if (!(a.flags & 1) && a.text?.text) {
-      ink = colorOf(a, a.layer ?? layer, own); group = groupId(layerId(a.layer ?? layer), nested); text(m, a.text);
+      const on = a.layer ? full(a.layer) : layer;
+      ink = colorOf(a, on, own); group = groupId(layerId(on), nested); text(m, a.text);
     }
     const b = dwg.blocks.get(e.name);
     if (!b) { missing.add(e.name); return; }
-    if (b.xref && !b.entities.length) { xrefs.add(e.name); return; }
-    if (depth >= MAX_DEPTH) return;
+    const external = b.xref && !b.entities.length, child = external ? b.drawing : undefined;
+    if (external && b.overlay && dwg !== root) return; // superposée : visible seulement dans son propre hôte
+    if (external && !child) { xrefs.add(e.name); return; }
+    if (depth >= MAX_DEPTH || (child && open.includes(child))) return; // références circulaires
+    const list = child?.entities ?? b.entities, from = child?.base ?? b.basePoint;
     const base = mul(mul(mul(m, ocs(e.extrusionDirection)), move(e.insertionPoint.x, e.insertionPoint.y)), rotate(e.rotation || 0));
     const scale: M = [e.xScale || 1, 0, 0, e.yScale || 1, 0, 0];
     for (let r = 0; r < Math.max(1, e.rowCount || 1); r++)
       for (let c = 0; c < Math.max(1, e.columnCount || 1); c++) {
         if (truncated) return;
-        draw(b.entities, mul(mul(mul(base, move(c * (e.columnSpacing || 0), r * (e.rowSpacing || 0))), scale), move(-b.basePoint.x, -b.basePoint.y)), depth + 1, layer, own, nested);
+        const at = mul(mul(mul(base, move(c * (e.columnSpacing || 0), r * (e.rowSpacing || 0))), scale), move(-from.x, -from.y));
+        if (!child) { draw(list, at, depth + 1, layer, own, nested); continue; }
+        const host = dwg, outer = prefix;
+        dwg = child; prefix = `${b.name}|`; open.push(child);
+        try { draw(list, at, depth + 1, layer, own, nested); } finally { dwg = host; prefix = outer; open.pop(); }
       }
   }
 
-  draw(dwg.entities, ID, 0);
+  draw(root.entities, ID, 0);
 
   const all = lines.length ? lines.view() : texts.view();
   if (!all.length) throw new Error("Aucun tracé exploitable dans l'espace objet de ce fichier.");
@@ -204,7 +218,7 @@ export function flatten(dwg: Drawing): PlanGeometry {
   if (missing.size) warnings.push(`Blocs introuvables : ${[...missing].slice(0, 5).join(", ")}${missing.size > 5 ? "…" : ""}.`);
   if (unsupported.size) warnings.push(`Non affichés : ${[...unsupported].map(([k, n]) => `${k} (${n})`).join(", ")}.`);
   return { version: GEOMETRY_VERSION, origin, lines: local(lines), texts: local(texts), lineColors: lines.colors.slice(0, lines.length / 4), textColors: texts.colors.slice(0, texts.length / 4),
-    lineGroups: lines.groups.slice(0, lines.length / 4), textGroups: texts.groups.slice(0, texts.length / 4), groups, layers, bounds, unitToMeters: unitFromInsunits(dwg.insunits), warnings };
+    lineGroups: lines.groups.slice(0, lines.length / 4), textGroups: texts.groups.slice(0, texts.length / 4), groups, layers, bounds, unitToMeters: unitFromInsunits(root.insunits), warnings, xrefs: [] };
 }
 
 const TAU = 2 * Math.PI;

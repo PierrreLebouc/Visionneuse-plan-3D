@@ -1,3 +1,4 @@
+import { bestXref } from "../src/core/xrefs";
 import { describe, expect, it } from "vitest";
 import { guessUnit, toScene, unitFromInsunits, usefulBounds } from "../src/core/geometry";
 import { compareRevision, createLevel, createProject, parseNumber, pendingLevels, sortLevels, statusOf } from "../src/core/levels";
@@ -79,5 +80,23 @@ describe("fichier projet", () => {
   it("met en erreur un étage dont le plan manque", () => {
     const p = createProject(); p.levels = [placed()];
     expect(statusOf(unpackProject(packProject(p, new Map())).project.levels[0])).toBe("error");
+  });
+});
+
+describe("XREF", () => {
+  it("retrouve un fichier par son nom, départagé par les dossiers", () => {
+    const f = ["archi/RDC.dwg", "proj/STRUCT/rdc.dwg", "RDC.dxf", "RDC_v2.dwg"], id = (x: string) => x;
+    expect(bestXref("N:\\Affaires\\Struct\\RDC.dwg", f, id)).toBe("proj/STRUCT/rdc.dwg");
+    expect(bestXref("..\\RDC.dwg", ["RDC.dxf"], id)).toBe("RDC.dxf");
+    expect(bestXref("Trame.dwg", f, id)).toBeNull();
+    expect(bestXref("E\u0301tage.dwg", ["\u00c9tage.dwg"], id)).toBe("\u00c9tage.dwg");
+  });
+  it("part et revient dans le fichier projet", () => {
+    const p = createProject("P"), l = createLevel("a.dwg"); p.levels.push(l); l.missingXrefs = ["b.dwg"];
+    p.xrefs = [{ id: "x1", path: "refs/trame.dwg" }];
+    const out = unpackProject(packProject(p, new Map([[l.id, new Uint8Array([1])], ["x1", new Uint8Array([7, 8])]])));
+    expect(out.project.xrefs).toHaveLength(1); expect(out.project.xrefs![0].path).toBe("refs/trame.dwg");
+    expect([...out.files.get(out.project.xrefs![0].id)!]).toEqual([7, 8]);
+    expect(out.project.levels[0].missingXrefs).toEqual(["b.dwg"]);
   });
 });

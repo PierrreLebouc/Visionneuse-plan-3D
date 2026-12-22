@@ -161,3 +161,6 @@ aside.layers h2 .x { background: transparent; margin: -6px -4px -6px 0; }
 .unsaved { width: 7px; height: 7px; background: var(--warn); margin-left: 4px; }
 .btns.file { margin: 14px 0 6px; }
 .btn:disabled { opacity: .4; cursor: default; }
+
+.row.xref { gap: 10px; padding: 8px; }
+.wait { display: flex; align-items: center; gap: 10px; }

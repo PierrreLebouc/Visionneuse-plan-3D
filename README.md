@@ -35,6 +35,16 @@ npm run dev
 5. **Calques** ouvre la liste des calques, pour tous les étages ou un seul : afficher, masquer, revenir à l'état du DWG.
 6. Ajouter des plans plus tard : **Configurer les étages en attente** ne présente que ceux-là.
 
+### XREF
+
+Un DWG ne contient que le nom et le chemin de ses références externes, et un navigateur ne peut pas ouvrir seul les fichiers voisins. Après un import, l'application liste donc les XREF manquantes :
+
+- **Choisir le dossier** : les fichiers utiles y sont retrouvés par leur nom, sous-dossiers et XREF imbriquées compris ;
+- **Choisir les fichiers**, ou **Choisir…** sur une ligne quand le fichier a changé de nom ;
+- ou importer plans et XREF ensemble : l'application les reconnaît et demande s'il faut aussi empiler les XREF.
+
+Une XREF est rangée une fois pour tout le projet et part dans le fichier `.plan3d`. Ses calques s'appellent `fichier|calque`, comme dans AutoCAD. Une XREF « superposée » (overlay) n'apparaît que dans le plan qui l'insère directement.
+
 ### Fichiers
 
 Le navigateur garde le travail en continu, mais vider ses données l'efface. **Enregistrer** (Ctrl+S) crée un fichier `.plan3d` : un zip avec `projet.json` et les plans d'origine. Il se rouvre avec **Ouvrir** (Ctrl+O) ou en le déposant dans la fenêtre, sur n'importe quel ordinateur.
@@ -54,7 +64,7 @@ Le navigateur garde le travail en continu, mais vider ses données l'efface. **E
 | Textes, cotes, hachures | Textes et cotes affichés ; hachures non |
 | Affichage initial | Plateaux semi-transparents |
 | Stockage | Plans copiés dans le projet, jamais modifiés |
-| XREF | Non chargées, signalées dans la fiche de l'étage |
+| XREF | Chargées si leurs fichiers sont fournis (voir « XREF »). Découpe XCLIP ignorée |
 
 L'altitude saisie est la hauteur d'affichage de la feuille. Le curseur « Écart » ne change que l'affichage.
 
