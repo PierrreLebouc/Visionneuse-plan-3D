@@ -39,7 +39,7 @@ npm run dev
 
 Un DWG ne contient que le nom et le chemin de ses références externes, et un navigateur ne peut pas ouvrir seul les fichiers voisins. Après un import, l'application liste donc les XREF manquantes :
 
-- **Choisir le dossier** : les fichiers utiles y sont retrouvés par leur nom, sous-dossiers et XREF imbriquées compris ;
+- **Choisir le dossier** : les fichiers utiles y sont retrouvés par leur nom, sous-dossiers et XREF imbriquées compris. Si un nom diffère (autre indice), le plus proche est proposé ;
 - **Choisir les fichiers**, ou **Choisir…** sur une ligne quand le fichier a changé de nom ;
 - ou importer plans et XREF ensemble : l'application les reconnaît et demande s'il faut aussi empiler les XREF.
 

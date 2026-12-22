@@ -1,7 +1,8 @@
 // Déroule les critères d'acceptation du cahier des charges dans un vrai navigateur.
 // Usage : npm run build && npm run e2e   (Playwright doit être installé ; CAPTURES=dossier pour garder les images)
 import { createRequire } from "node:module";
-import { readFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { preview } from "vite";
 
@@ -127,6 +128,7 @@ try {
   const nouveau = async () => { await page.locator(".project").click(); await page.locator("dialog").getByRole("button", { name: "Nouveau", exact: true }).click(); await page.getByText("Empile tes plans.").waitFor(); };
   await nouveau(); await choose(() => page.getByRole("button", { name: "Importer des plans" }).click(), [X + "hote.dxf", X + "vide.dxf"]);
   await page.getByText("Manquantes (2)").waitFor(); await shot("15-xref"); assert.equal(await segments("hote"), 1); assert.match((await lvl("vide")).error, /XREF/);
+  await choose(() => page.getByRole("button", { name: "Choisir le dossier" }).click(), "public"); await page.getByText("ne contient aucun fichier DWG ou DXF").waitFor();
   await choose(() => page.getByRole("button", { name: "Choisir le dossier" }).click(), X.slice(0, -1));
   await page.getByText("Rattachées (2)").waitFor(); await shot("16-xref-ok"); // Fond et Trame ; Note (superposée, imbriquée) et les autres fichiers du dossier sont laissés
   assert.equal(await segments("hote"), 4); assert.equal(await segments("vide"), 1); assert.equal((await lvl("vide")).error, null); ok("XREF retrouvées dans un dossier, imbriquées comprises, partagées entre étages");
@@ -140,7 +142,13 @@ try {
   await page.getByText("2 fichiers sont des XREF").waitFor(); await shot("17-xref-tri"); await page.getByRole("button", { name: "XREF seulement" }).click(); await page.getByText("Un plan prêt.").waitFor(); assert.equal(await segments("hote"), 4);
   await page.locator(".level .main").click(); await page.getByRole("button", { name: "XREF", exact: true }).click(); await page.getByRole("button", { name: "Retirer Fond.dxf" }).click(); await page.getByText("Manquante (1)").waitFor(); assert.equal(await segments("hote"), 1);
   await choose(() => page.getByRole("button", { name: "Choisir le fichier de Fond.dxf" }).click(), [{ name: "fond_indB.dxf", mimeType: "", buffer: readFileSync(X + "Fond.dxf") }]);
-  await page.getByText("Rattachées (2)").waitFor(); assert.equal(await segments("hote"), 4); await page.getByRole("button", { name: "En faire un étage" }).first().click(); await page.getByText("Rattachée (1)").waitFor(); await page.locator("dialog").getByRole("button", { name: "Fermer" }).click(); await page.getByText("2 plans prêts.").waitFor();
+  await page.getByText("Rattachées (2)").waitFor(); assert.equal(await segments("hote"), 4); 
+  // Nom différent dans le dossier : le plus proche est proposé, puis ses propres XREF suivent
+  await page.getByRole("button", { name: "Retirer Fond.dxf" }).click(); await page.getByText("Manquante (1)").waitFor();
+  const alt2 = mkdtempSync(tmpdir() + "/xref-"); copyFileSync(X + "Fond.dxf", alt2 + "/Fond_B.dxf"); copyFileSync(X + "Note.dxf", alt2 + "/Note.dxf");
+  await choose(() => page.getByRole("button", { name: "Choisir le dossier" }).click(), alt2); await page.getByText("aucun ne porte le nom").waitFor(); await shot("18-xref-proche");
+  await page.getByRole("button", { name: "Utiliser Fond_B.dxf" }).click(); await page.getByText("Rattachées (2)").waitFor(); assert.equal(await segments("hote"), 4); rmSync(alt2, { recursive: true });
+  await page.getByRole("button", { name: "En faire un étage" }).first().click(); await page.getByText("Rattachée (1)").waitFor(); await page.locator("dialog").getByRole("button", { name: "Fermer" }).click(); await page.getByText("2 plans prêts.").waitFor();
   ok("import groupé trié, XREF retirée, renommée, transformée en étage");
   assert.deepEqual(problems, []); ok("aucune erreur dans la console");
 } catch (e) { await shot("echec"); console.error("✗", e.message, problems); process.exitCode = 1; }

@@ -49,11 +49,18 @@ export function pickFiles(accept: string, multiple = false): Promise<File[]> {
 }
 
 /** Dossier entier, sous-dossiers compris ; seuls les plans sont gardés. */
-export function pickFolder(): Promise<File[]> {
+export const canPickFolder = "webkitdirectory" in HTMLInputElement.prototype && !/Android|iPhone|iPad/.test(navigator.userAgent);
+/** `null` si l'utilisateur renonce ; `plans` est vide si le dossier ne contient ni DWG ni DXF. */
+export function pickFolder(): Promise<{ name: string; plans: File[] } | null> {
   return new Promise((resolve) => {
-    const i = h("input", { type: "file", multiple: true, webkitdirectory: true });
-    i.addEventListener("change", () => resolve([...(i.files ?? [])].filter((f) => /\.(dwg|dxf)$/i.test(f.name))));
-    i.addEventListener("cancel", () => resolve([]));
+    const i = h("input", { type: "file", multiple: true, webkitdirectory: true, hidden: true });
+    const end = (r: { name: string; plans: File[] } | null) => { i.remove(); resolve(r); };
+    i.addEventListener("change", () => {
+      const all = [...(i.files ?? [])];
+      end({ name: all[0]?.webkitRelativePath.split("/")[0] ?? "", plans: all.filter((f) => /\.(dwg|dxf)$/i.test(f.name)) });
+    });
+    i.addEventListener("cancel", () => end(null));
+    document.body.append(i); // hors de la page, le navigateur peut l'oublier pendant la lecture d'un gros dossier
     i.click();
   });
 }

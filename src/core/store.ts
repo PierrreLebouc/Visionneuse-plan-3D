@@ -18,7 +18,7 @@ export const isDirty = (p: Project) => p.levels.length > 0 && p.updatedAt > (p.f
 
 const missing = (x: XrefUse[] = []) => x.filter((u) => !u.key).map((u) => u.path);
 /** Chemin relatif si le fichier vient d'un dossier choisi en entier, sinon son nom. */
-const pathOf = (f: File) => f.webkitRelativePath || f.name;
+export const pathOf = (f: File) => f.webkitRelativePath || f.name;
 const candidates = (p: Project) => [...p.levels.map((l) => ({ id: l.id, path: l.sourceFile })), ...(p.xrefs ?? [])];
 
 /** État de l'application. Toute modification est enregistrée puis signalée à l'interface. */
@@ -165,7 +165,7 @@ class Store {
     while (this.project === p) {
       const picked = new Map<File, string>(), touched = new Set<string>();
       for (const { path, levels } of this.missingXrefs()) {
-        const f = as !== undefined ? (path === as ? files[0] : null) : bestXref(path, left, pathOf);
+        const f = as !== undefined ? (path === as ? files[0] ?? null : null) : bestXref(path, left, pathOf);
         if (!f || !left.has(f)) continue;
         picked.set(f, as !== undefined ? path : pathOf(f)); levels.forEach((l) => touched.add(l.id));
       }

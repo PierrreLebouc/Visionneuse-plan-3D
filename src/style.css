@@ -164,3 +164,5 @@ aside.layers h2 .x { background: transparent; margin: -6px -4px -6px 0; }
 
 .row.xref { gap: 10px; padding: 8px; }
 .wait { display: flex; align-items: center; gap: 10px; }
+.msg.ok { background: var(--panel); }
+.xrefs small { white-space: normal !important; overflow-wrap: anywhere; }

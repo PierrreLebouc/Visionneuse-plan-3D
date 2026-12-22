@@ -1,4 +1,4 @@
-import { bestXref } from "../src/core/xrefs";
+import { bestXref, closestXref } from "../src/core/xrefs";
 import { describe, expect, it } from "vitest";
 import { guessUnit, toScene, unitFromInsunits, usefulBounds } from "../src/core/geometry";
 import { compareRevision, createLevel, createProject, parseNumber, pendingLevels, sortLevels, statusOf } from "../src/core/levels";
@@ -89,6 +89,10 @@ describe("XREF", () => {
     expect(bestXref("N:\\Affaires\\Struct\\RDC.dwg", f, id)).toBe("proj/STRUCT/rdc.dwg");
     expect(bestXref("..\\RDC.dwg", ["RDC.dxf"], id)).toBe("RDC.dxf");
     expect(bestXref("Trame.dwg", f, id)).toBeNull();
+    expect(bestXref("Plan_Étage 1.dwg", ["plan etage_1.DWG"], id)).toBe("plan etage_1.DWG");
+    expect(bestXref("R+1.dwg", ["R-1.dwg"], id)).toBeNull();
+    expect(closestXref("Fond_A_revC2.dwg", ["Fond_B_revC2.dwg", "Fond_A_revD1.dwg", "Coupe.dwg"], id)).toBe("Fond_A_revD1.dwg");
+    expect(closestXref("Trame.dwg", ["Coupe BB.dwg"], id)).toBeNull();
     expect(bestXref("E\u0301tage.dwg", ["\u00c9tage.dwg"], id)).toBe("\u00c9tage.dwg");
   });
   it("part et revient dans le fichier projet", () => {
